@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PID-C-05 · Armada Bus Kota Malang</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
+  <style>
+    :root{font-family:system-ui,sans-serif;color:#17211b;background:#f3f6f2}body{margin:0}main{max-width:1280px;margin:auto;padding:22px}h1{margin:0}.muted{color:#58665c}#map{height:430px;border-radius:12px;background:#e2e9e3}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin:14px 0}.card{background:white;border:1px solid #d8e0d9;border-radius:10px;padding:14px}.card strong{display:block}.status{font-size:.9rem;color:#526157}section{margin-top:22px}#message{min-height:1.4em;color:#795400}li{margin:6px 0}table{width:100%;border-collapse:collapse;background:white}td,th{text-align:left;padding:9px;border-bottom:1px solid #e1e6e2}@media(max-width:600px){main{padding:14px}#map{height:55vh;min-height:300px}}
+  </style>
+</head>
+<body><main>
+  <h1>Armada Bus Kota Malang</h1><p class="muted">Posisi dan kondisi terbaru armada simulasi PID-C-05.</p>
+  <p id="message" role="status">Memuat armada…</p><div id="map" aria-label="Peta bus"></div>
+  <section><h2>Status armada</h2><div id="buses" class="grid" aria-live="polite"></div></section>
+  <section><h2>Ringkasan 1 dan 15 menit</h2><div id="kpis" class="grid"></div></section>
+  <section><h2>Alert terbaru</h2><ul id="alerts"></ul></section>
+  <section><h2>Ketepatan rute · 7 hari</h2><div id="performance" class="status">Belum ada data warehouse.</div></section>
+  <footer class="muted">Peta © OpenStreetMap contributors</footer>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
+<script>
+const tileUrl={{ tile_url|tojson }}, markers=new Map(), mapMessage=document.getElementById('message');let map=null;
+if(window.L){map=L.map('map').setView([-7.9666,112.6326],12);L.tileLayer(tileUrl,{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'}).addTo(map).on('tileerror',()=>mapMessage.textContent='Tile peta tidak tersedia; daftar bus tetap aktif.');}else mapMessage.textContent='Pustaka peta tidak tersedia; daftar bus tetap aktif.';
+async function get(path){const response=await fetch(path,{cache:'no-store'});if(!response.ok)throw new Error(response.status);return response.json()}
+async function refresh(){try{const payload=await get('/api/positions');const root=document.getElementById('buses');root.replaceChildren();for(const bus of payload.positions){const card=document.createElement('article');card.className='card';const title=document.createElement('strong');title.textContent=`${bus.bus_id} · ${bus.route_id}`;const detail=document.createElement('span');detail.className='status';detail.textContent=`${bus.status} · ${bus.speed_kmh.toFixed(1)} km/jam · ${bus.occupancy}/40 penumpang`;card.append(title,detail);root.append(card);if(map){const point=[bus.latitude,bus.longitude];let marker=markers.get(bus.bus_id);if(marker)marker.setLatLng(point);else{marker=L.marker(point).addTo(map).bindPopup(`${bus.bus_id} · ${bus.route_id}`);markers.set(bus.bus_id,marker)}}}mapMessage.textContent=`${payload.positions.length} bus aktif pada ${new Date().toLocaleTimeString('id-ID')}.`;}catch(_){mapMessage.textContent='Posisi bus belum tersedia; akan dicoba kembali.'}
+ try{const result=await get('/api/kpis'),root=document.getElementById('kpis');root.replaceChildren();for(const [period,rows] of Object.entries(result.windows))for(const row of rows){const card=document.createElement('article');card.className='card';card.textContent=`${row.route_id} · ${period.replace('_',' ')}: rata-rata ${Number(row.average_speed_kmh).toFixed(1)} km/jam; bergerak ${row.moving_count}, berhenti ${row.stopped_count}`;root.append(card)}}catch(_){}
+ try{const result=await get('/api/alerts'),list=document.getElementById('alerts');list.replaceChildren();for(const alert of result.alerts){const item=document.createElement('li');item.textContent=`${alert.alert_type} · ${alert.bus_id} · ${new Date(alert.event_timestamp).toLocaleString('id-ID')}`;list.append(item)}if(!result.alerts.length)list.textContent='Belum ada alert.'}catch(_){}
+ try{const result=await get('/api/routes/performance'),target=document.getElementById('performance');if(!result.routes.length){target.textContent='Menunggu data stop visit dari pipeline streaming.';return}const table=document.createElement('table'),head=document.createElement('tr');for(const label of ['Rute','Tepat waktu','Terjadwal','Missed','Rata-rata terlambat']){const cell=document.createElement('th');cell.textContent=label;head.append(cell)}table.append(head);for(const route of result.routes){const row=document.createElement('tr');for(const value of [route.route_name,`${route.on_time_rate_percent??0}%`,route.scheduled_stops,route.missed_stops,`${route.average_delay_seconds??0} detik`]){const cell=document.createElement('td');cell.textContent=value;row.append(cell)}table.append(row)}target.replaceChildren(table)}catch(_){}
+}
+refresh();setInterval(refresh,3000);
+</script></body></html>

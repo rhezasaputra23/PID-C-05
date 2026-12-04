@@ -22,7 +22,9 @@ def run_telemetry_batch(
     window_start, window_end = _normalize_window(
         source_window_start, source_window_end
     )
-    records = extract_telemetry_window(raw_collection, window_start, window_end)
+    records = extract_telemetry_window(
+        raw_collection, window_start, window_end, run_id=run_id
+    )
     result = transform_telemetry(records, injected_counts)
     counts = load_telemetry_batch(
         warehouse_connection,
@@ -41,17 +43,20 @@ def extract_telemetry_window(
     raw_collection: Any,
     window_start: datetime,
     window_end: datetime,
+    *,
+    run_id: UUID | str | None = None,
 ) -> list[dict[str, Any]]:
-    """Read raw events in the half-open UTC window [start, end)."""
+    """Read one manifested run from the half-open UTC window [start, end)."""
     window_start, window_end = _normalize_window(window_start, window_end)
-    cursor = raw_collection.find(
-        {
-            "event_timestamp": {
-                "$gte": window_start,
-                "$lt": window_end,
-            }
-        },
-    )
+    query: dict[str, Any] = {
+        "event_timestamp": {
+            "$gte": window_start,
+            "$lt": window_end,
+        }
+    }
+    if run_id is not None:
+        query["payload.run_id"] = str(run_id)
+    cursor = raw_collection.find(query)
     try:
         cursor.sort([("event_timestamp", 1), ("_id", 1)])
         return list(cursor)

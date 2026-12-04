@@ -10,7 +10,7 @@ if not dag_directory.is_dir():
 sys.path.insert(0, str(dag_directory))
 
 from airflow.exceptions import AirflowFailException
-from telemetry_batch import _get_window, _load_manifest
+from telemetry_batch import _get_window, _load_manifest, _process_batch
 
 
 class FakeManifestCollection:
@@ -73,6 +73,72 @@ class TelemetryBatchTests(unittest.TestCase):
                 self.window_start,
                 self.window_end,
             )
+
+    def test_process_batch_passes_manifest_events_to_warehouse_loader(self):
+        from unittest.mock import patch
+
+        class EventCollection:
+            def __init__(self, records):
+                self.records = records
+                self.query = None
+
+            def find(self, query):
+                self.query = query
+                return list(self.records)
+
+        class Database(dict):
+            pass
+
+        database = Database()
+        database["manifests"] = FakeManifestCollection(self.manifest)
+        database["raw"] = object()
+        database["stop_visits"] = EventCollection([{
+            "_id": "visit", "visit_id": "v1", "is_missed": False,
+        }])
+        database["alerts"] = EventCollection([{"_id": "alert", "alert_id": "a1"}])
+        class Mongo:
+            admin = type("Admin", (), {"command": lambda *_: None})()
+            def __getitem__(self, _): return database
+            def close(self): pass
+        class MySQL:
+            def close(self): pass
+
+        context = {
+            "dag_run": type("DagRun", (), {"conf": {}})(),
+            "data_interval_start": self.window_start,
+            "data_interval_end": self.window_end,
+        }
+        captured = {}
+        def capture(*args, **kwargs):
+            captured.update(kwargs)
+            return None, {"alerts_upserted": 1}
+
+        with patch.dict("os.environ", {
+            "MONGO_URI": "mongodb://unused", "MONGO_DATABASE": "pid",
+            "MONGO_MANIFEST_COLLECTION": "manifests", "MONGO_COLLECTION": "raw",
+            "POSTGRES_DSN": "postgresql://unused",
+        }), patch("telemetry_batch.MongoClient", return_value=Mongo()), \
+             patch("telemetry_batch.connect_mysql_from_env", return_value=MySQL()), \
+             patch("telemetry_batch.read_master_data", return_value={"buses": [], "routes": [], "terminals": []}), \
+             patch("telemetry_batch.psycopg.connect"), \
+             patch("telemetry_batch.run_telemetry_batch", side_effect=capture):
+            result = _process_batch(context)
+
+        expected_query = {
+            "run_id": self.manifest["run_id"],
+            "scheduled_arrival_at": {"$gte": self.window_start, "$lt": self.window_end},
+        }
+        self.assertEqual(result, {"alerts_upserted": 1})
+        self.assertEqual(database["stop_visits"].query, expected_query)
+        self.assertEqual(database["alerts"].query, {
+            "run_id": self.manifest["run_id"],
+            "event_timestamp": {"$gte": self.window_start, "$lt": self.window_end},
+        })
+        self.assertEqual(
+            captured["stop_visits"],
+            [{"visit_id": "v1", "is_missed": False}],
+        )
+        self.assertEqual(captured["alerts"], [{"alert_id": "a1"}])
 
     def test_manual_window_requires_both_bounds_and_positive_duration(self):
         context = {

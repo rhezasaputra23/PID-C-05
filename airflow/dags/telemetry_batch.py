@@ -112,6 +112,34 @@ def _process_batch(context: Mapping[str, Any]) -> dict[str, int]:
             window_end,
         )
         raw_collection = database[_required_env("MONGO_COLLECTION")]
+        run_query = {
+            "run_id": str(manifest["run_id"]),
+            "scheduled_arrival_at": {"$gte": window_start, "$lt": window_end},
+        }
+        stop_visits = list(database["stop_visits"].find(run_query))
+        alert_query = {
+            "run_id": str(manifest["run_id"]),
+            "event_timestamp": {"$gte": window_start, "$lt": window_end},
+        }
+        alerts = list(database["alerts"].find(alert_query))
+        alert_ids = {alert["alert_id"] for alert in alerts}
+        for visit in stop_visits:
+            if visit.get("is_missed") and visit.get("visit_id"):
+                alert_id = f"missed-stop:{visit['visit_id']}"
+                if alert_id not in alert_ids:
+                    alerts.append({
+                        "alert_id": alert_id,
+                        "alert_type": "missed_stop",
+                        "run_id": str(manifest["run_id"]),
+                        "bus_id": visit["bus_id"],
+                        "route_id": visit["route_id"],
+                        "terminal_id": visit["terminal_id"],
+                        "event_timestamp": visit["event_timestamp"],
+                        "source_message_id": visit.get("source_message_id"),
+                        "details": {"visit_id": visit["visit_id"]},
+                    })
+        for document in (*stop_visits, *alerts):
+            document.pop("_id", None)
         mysql_connection = connect_mysql_from_env()
         master_data = read_master_data(mysql_connection)
         with psycopg.connect(_required_env("POSTGRES_DSN")) as warehouse_connection:
@@ -123,6 +151,8 @@ def _process_batch(context: Mapping[str, Any]) -> dict[str, int]:
                 window_start,
                 window_end,
                 manifest["injected_counts"],
+                stop_visits=stop_visits,
+                alerts=alerts,
             )
         LOGGER.info("Loaded telemetry batch for [%s, %s): %s", window_start, window_end, counts)
         return counts

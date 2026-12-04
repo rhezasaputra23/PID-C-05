@@ -78,6 +78,66 @@ karakter khusus pada user/password perlu di-encode sebagai komponen URI.
 Kredensial default hanya untuk penggunaan lokal. Login Airflow default adalah
 `airflow` / `change-me`.
 
+## Pipeline streaming dan dashboard
+
+Untuk menyalakan seluruh sistem, gunakan Compose utama bersama overlay live.
+Overlay menambahkan Mosquitto, Kafka, simulator 20 bus, MQTT/Kafka bridge,
+Spark Structured Streaming, dan dashboard Flask. Jalankan dari root repo:
+
+```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+docker compose -f docker-compose.yml -f docker-compose.live.yml up --build -d
+docker compose -f docker-compose.yml -f docker-compose.live.yml ps
+```
+
+Dashboard tersedia di `http://localhost:5000`; API berada di
+`/api/positions`, `/api/kpis`, `/api/alerts`, dan `/api/routes/performance`.
+Simulator berjalan pada satu pesan per bus per detik. Rate injeksi awal 1%
+untuk masing-masing jenis data kotor dan dapat diubah melalui
+`INJECT_MISSING_RATE`, `INJECT_GPS_JUMP_RATE`, `INJECT_DUPLICATE_RATE`, dan
+`INJECT_LATE_RATE` di `.env`. Ubah `SIMULATOR_SEED` untuk memilih seed lain.
+Koleksi `data_quality_manifests` di MongoDB diperbarui dengan run ID dan jumlah
+injeksi untuk jendela UTC harian; DAG harian membaca manifest setelah jendelanya
+selesai.
+
+Untuk membuat tujuh hari histori, pastikan seluruh stack streaming aktif, lalu
+jeda simulator live dan jalankan mode backfill. Mode ini menghasilkan 20 pesan
+per menit simulasi untuk tiap hari, tujuh manifest UTC harian, dan 201.600 pesan
+dasar sebelum injeksi duplikat. Kecepatan simulasi dapat diatur melalui
+`BACKFILL_TICK_SECONDS` (default 0,1 detik per menit simulasi):
+
+```powershell
+docker compose -f docker-compose.yml -f docker-compose.live.yml stop simulator
+docker compose -f docker-compose.yml -f docker-compose.live.yml run --rm -e SIMULATOR_MODE=backfill simulator
+docker compose -f docker-compose.yml -f docker-compose.live.yml up -d simulator
+```
+
+Setelah tiap jendela UTC selesai, jalankan DAG `telemetry_batch_to_warehouse`
+untuk tanggal tersebut melalui Airflow. DAG dibuat paused; untuk backfill manual,
+berikan `window_start` dan `window_end` pada konfigurasi DAG run sesuai manifest
+di MongoDB. Filter `run_id` dan waktu jadwal mengikat telemetry, stop visits, dan alerts ke
+manifest harian yang sama. Backfill berdurasi tujuh hari dapat diubah dengan
+`SIMULATOR_BACKFILL_DAYS`; gunakan `SIMULATOR_TERMINAL_DWELL_SECONDS` untuk
+mengatur waktu berhenti di tiap terminal.
+
+Untuk menghentikan layanan tanpa menghapus data:
+
+```powershell
+docker compose -f docker-compose.yml -f docker-compose.live.yml down
+```
+
+Acceptance Compose untuk alur streaming memakai project dan volume terpisah,
+serta menguji 20 posisi, rekaman mentah, KPI Spark, dan halaman dashboard:
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
+Data mentah tetap tersimpan di MongoDB. Dashboard tetap menampilkan kartu status
+bus jika peta atau tile OpenStreetMap tidak dapat dimuat. Data terminal yang
+tersedia sekarang terbatas pada lima terminal, sehingga hasil ketepatan rute
+belum mencakup halte perantara.
+
 Untuk menjalankan di latar belakang:
 
 ```powershell
@@ -91,8 +151,8 @@ gunakan kredensial contoh untuk deployment selain lokal. DAG Airflow dibuat
 dalam keadaan paused dan hanya dapat memproses jendela yang memiliki manifest
 lengkap di koleksi MongoDB `data_quality_manifests`; formatnya dijelaskan di
 [panduan ETL](storage/etl/README.md). Koordinasikan penulisan manifest dengan
-pemilik simulator. MQTT, Kafka, Spark, dan dashboard belum masuk Compose ini,
-jadi Compose ini belum merupakan pipeline kelompok end-to-end.
+pemilik simulator. Layanan streaming dan dashboard dijalankan melalui overlay
+yang dijelaskan pada bagian berikut.
 
 ## Skala Minimum
 

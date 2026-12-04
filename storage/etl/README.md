@@ -36,8 +36,10 @@ Spark's event-time watermark handling.
 window, runs this transform, and passes the result to the PostgreSQL warehouse
 loader. The caller supplies open database handles, MySQL master-data records,
 the simulator's run ID, and its injected-count manifest; the function does
-not invent missing metadata. Optional normalized stop-visit and alert records
-are passed through to the warehouse loader.
+not invent missing metadata. Extraction also filters on `payload.run_id`, so
+repeated backfills do not mix records from separate simulator runs. Optional
+normalized stop-visit and alert records are passed through to the warehouse
+loader.
 
 ## Validate
 
@@ -46,9 +48,11 @@ python -m pip install -r storage\etl\requirements.txt
 python -m unittest discover -s storage\etl\tests -v
 ```
 
-This module provides the deterministic batch pipeline but does not implement
-the upstream stop-event and alert records; these still need to be provided by
-the streaming producer.
+The live Spark streaming sink detects terminal arrival and departure using
+the configured route geofences, records visits and late or missed-stop alerts
+in MongoDB/PostgreSQL, and exposes alerts through the dashboard API. Airflow
+loads those run-scoped records into `warehouse.fact_stop_visit` and
+`warehouse.fact_alert` together with the telemetry batch.
 
 ## Airflow batch orchestration
 
@@ -74,9 +78,9 @@ The manifest window must match the DAG data interval exactly. Missing manifests,
 invalid UUIDs, and incomplete injected counts fail the task; the DAG does not
 invent zero counts. For a manual backfill, pass both `window_start` and
 `window_end` in `dag_run.conf` and ensure the matching manifest already exists.
-The DAG is paused on creation so the team can agree on and implement this
-manifest contract before scheduled runs begin. Stop visits and alerts remain
-an upstream integration dependency and are not included in this telemetry DAG.
+The DAG is paused on creation so the team can review the manifest contract
+before scheduled runs begin. It also extracts stop visits and alerts matching
+the manifest run ID and time window.
 
 The Docker Compose setup initializes a separate Airflow metadata database,
 loads route master data into MySQL, and starts the Airflow webserver and
