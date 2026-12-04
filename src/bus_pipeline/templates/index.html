@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>PID-C-05 · Bus Kota Malang</title>
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+      crossorigin="anonymous"
+    >
+    <style>
+      :root { color-scheme: light; font-family: system-ui, sans-serif; color: #17201b; background: #f3f6f2; }
+      body { margin: 0; }
+      main { max-width: 1180px; margin: 0 auto; padding: 24px; }
+      h1 { margin: 0 0 6px; font-size: 1.6rem; }
+      .intro { margin: 0 0 20px; color: #526157; }
+      #map-message { min-height: 1.5em; color: #744b00; }
+      #bus-map { height: 430px; border: 1px solid #d3ddd5; border-radius: 12px; background: #e5ebe5; }
+      #bus-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-top: 16px; }
+      .bus-card { padding: 14px; border: 1px solid #d3ddd5; border-radius: 10px; background: white; }
+      .bus-card strong { display: block; margin-bottom: 5px; }
+      .bus-card span { color: #526157; font-size: .92rem; }
+      footer { margin-top: 18px; color: #647067; font-size: .85rem; }
+      @media (max-width: 600px) { main { padding: 16px; } #bus-map { height: 55vh; min-height: 300px; } }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Armada Bus Kota Malang</h1>
+      <p class="intro">Posisi terkini dari simulator telematika PID-C-05.</p>
+      <p id="map-message" role="status">Memuat posisi bus…</p>
+      <div id="bus-map" aria-label="Peta posisi bus"></div>
+      <section id="bus-list" aria-live="polite" aria-label="Daftar bus"></section>
+      <footer>© OpenStreetMap contributors</footer>
+    </main>
+
+    <script
+      src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"
+      integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+      crossorigin="anonymous"
+    ></script>
+    <script>
+      const positionsUrl = "/api/positions";
+      const tileUrl = {{ tile_url|tojson }};
+      const mapMessage = document.getElementById("map-message");
+      const busList = document.getElementById("bus-list");
+      const markers = new Map();
+      let map = null;
+
+      if (window.L) {
+        map = L.map("bus-map").setView([-7.9666, 112.6326], 13);
+        L.tileLayer(tileUrl, {
+          maxZoom: 19,
+          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
+        }).addTo(map).on("tileerror", () => {
+          mapMessage.textContent = "Peta tidak tersedia; posisi bus tetap tercantum di bawah.";
+        });
+      } else {
+        mapMessage.textContent = "Komponen peta tidak tersedia; posisi bus tetap tercantum di bawah.";
+      }
+
+      function updateBusList(positions) {
+        busList.replaceChildren();
+        for (const position of positions) {
+          const card = document.createElement("article");
+          card.className = "bus-card";
+          const title = document.createElement("strong");
+          title.textContent = `${position.bus_id} · ${position.route_id}`;
+          const detail = document.createElement("span");
+          detail.textContent = `${position.speed_kmh} km/jam · ${position.occupancy} penumpang · ${position.event_time}`;
+          card.append(title, detail);
+          busList.append(card);
+        }
+      }
+
+      async function refreshPositions() {
+        try {
+          const response = await fetch(positionsUrl, { cache: "no-store" });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const payload = await response.json();
+          updateBusList(payload.positions);
+          for (const position of payload.positions) {
+            if (!map) continue;
+            const point = [position.latitude, position.longitude];
+            const marker = markers.get(position.bus_id);
+            if (marker) {
+              marker.setLatLng(point);
+            } else {
+              markers.set(
+                position.bus_id,
+                L.marker(point).addTo(map).bindPopup(`${position.bus_id} · ${position.route_id}`)
+              );
+            }
+          }
+          if (payload.positions.length && map) {
+            mapMessage.textContent = `${payload.positions.length} bus tampil pada peta.`;
+          } else if (!payload.positions.length) {
+            mapMessage.textContent = "Belum ada posisi bus.";
+          }
+        } catch (error) {
+          mapMessage.textContent = "Posisi bus belum dapat dimuat; daftar akan diperbarui kembali.";
+        }
+      }
+
+      refreshPositions();
+      window.setInterval(refreshPositions, 2000);
+    </script>
+  </body>
+</html>
