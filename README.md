@@ -126,5 +126,7 @@ Lihat [RUBRIK.md](RUBRIK.md).
 
 ## Anggota
 JHONS JANNER SAMUEL .S
+
 Rheza Maulana
+
 Surya
