@@ -58,42 +58,6 @@ Simulator Python ──MQTT──▶ Bridge ──▶ Kafka ──▶ Spark Stru
 | Data warehouse    | Star schema (minimal 1 tabel fakta, 3 dimensi), PostgreSQL atau MySQL | `Load-data ke warehouse/`        |
 | Dashboard         | Grafana atau Flask, menampilkan tampilan real-time **dan** historis   | `iot-kafka/`, `spark/`, `steam/` |
 
-## Docker Compose (storage and Airflow)
-
-`docker-compose.yml` menyalakan MySQL, MongoDB, PostgreSQL, serta Airflow untuk
-pekerjaan storage dan ETL. Skema database diterapkan otomatis saat volume
-masih kosong, dan master data rute dimuat ke MySQL saat container pertama kali
-berjalan. Airflow menyediakan DAG ETL harian di `http://localhost:8080`;
-kredensial lokalnya diatur melalui `.env`.
-
-```powershell
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-docker compose up
-```
-
-Jika `.env` sudah ada, jangan menimpanya. Compose menyediakan nilai default
-khusus lokal untuk Airflow. Untuk kredensial khusus, tambahkan variabel
-`AIRFLOW_*` dari `.env.example`; URI internal harus cocok dengan database dan
-karakter khusus pada user/password perlu di-encode sebagai komponen URI.
-Kredensial default hanya untuk penggunaan lokal. Login Airflow default adalah
-`airflow` / `change-me`.
-
-Untuk menjalankan di latar belakang:
-
-```powershell
-docker compose up --build -d
-docker compose ps
-```
-
-Port database hanya dipublikasikan ke komputer lokal. Data disimpan dalam
-named volumes Docker dan tetap ada setelah container dihentikan. Jangan
-gunakan kredensial contoh untuk deployment selain lokal. DAG Airflow dibuat
-dalam keadaan paused dan hanya dapat memproses jendela yang memiliki manifest
-lengkap di koleksi MongoDB `data_quality_manifests`; formatnya dijelaskan di
-[panduan ETL](storage/etl/README.md). Koordinasikan penulisan manifest dengan
-pemilik simulator. MQTT, Kafka, Spark, dan dashboard belum masuk Compose ini,
-jadi Compose ini belum merupakan pipeline kelompok end-to-end.
-
 ## Skala Minimum
 
 - Minimal **20 perangkat simulasi**.
@@ -133,8 +97,6 @@ Setiap milestone diperiksa dengan daftar _pass/fail_.
 | Dashboard & Integration      | Dashboard, Docker Compose, integrasi end-to-end    |
 
 Untuk kelompok 3 orang, dua peran boleh digabung. Peran bersifat saran, tetapi **setiap anggota wajib memiliki minimal satu komponen** yang terlihat dari riwayat commit Git.
-
-Catatan pengerjaan JHONS: [docs/contributions/log_jhons.md](docs/contributions/log_jhons.md).
 
 ## Berkas yang Dikumpulkan
 

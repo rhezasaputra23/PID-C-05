@@ -16,10 +16,7 @@ target/
 
 # Docker data
 volumes/
-/data/*
-!/data/routes/
-/data/routes/*
-!/data/routes/*.json
+data/
 
 # Local IDE and OS files
 .vscode/
