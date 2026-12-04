@@ -38,7 +38,7 @@ services:
       MYSQL_USER: ${MYSQL_USER:?Set MYSQL_USER in .env}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
     ports:
-      - "127.0.0.1:3306:3306"
+      - "127.0.0.1:${MYSQL_HOST_PORT:-13306}:3306"
     volumes:
       - mysql_data:/var/lib/mysql
       - ./storage/mysql/schema.sql:/docker-entrypoint-initdb.d/001-schema.sql:ro
@@ -76,7 +76,7 @@ services:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:?Set MONGO_INITDB_ROOT_USERNAME in .env}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:?Set MONGO_INITDB_ROOT_PASSWORD in .env}
     ports:
-      - "127.0.0.1:27017:27017"
+      - "127.0.0.1:${MONGO_HOST_PORT:-27117}:27017"
     volumes:
       - mongodb_data:/data/db
     healthcheck:
@@ -144,7 +144,7 @@ services:
     <<: *airflow-common
     command: webserver
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:${AIRFLOW_HOST_PORT:-18080}:8080"
     depends_on:
       airflow-init:
         condition: service_completed_successfully

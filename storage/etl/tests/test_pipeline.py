@@ -83,6 +83,29 @@ class TelemetryPipelineTests(unittest.TestCase):
         self.assertEqual(records, [self.record])
         self.assertTrue(collection.cursor.closed)
 
+    def test_can_extract_only_records_from_one_manifested_run(self):
+        collection = FakeCollection([self.record])
+        run_id = UUID("2f418390-24da-4a2d-b1ef-81125281ab2a")
+
+        records = extract_telemetry_window(
+            collection,
+            self.window_start,
+            self.window_end,
+            run_id=run_id,
+        )
+
+        self.assertEqual(records, [self.record])
+        self.assertEqual(
+            collection.query,
+            {
+                "event_timestamp": {
+                    "$gte": self.window_start,
+                    "$lt": self.window_end,
+                },
+                "payload.run_id": str(run_id),
+            },
+        )
+
     def test_runs_transform_and_load_with_explicit_window_metadata(self):
         collection = FakeCollection([self.record])
         warehouse_connection = object()
@@ -116,6 +139,9 @@ class TelemetryPipelineTests(unittest.TestCase):
         self.assertEqual(load.call_args.args[3], run_id)
         self.assertEqual(load.call_args.args[4:6], (self.window_start, self.window_end))
         self.assertEqual(load.call_args.kwargs, {"stop_visits": (), "alerts": ()})
+        self.assertEqual(
+            collection.query["payload.run_id"], str(run_id)
+        )
 
     def test_rejects_naive_source_window_before_querying(self):
         collection = FakeCollection([self.record])
