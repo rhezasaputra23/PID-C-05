@@ -1,7 +1,7 @@
 # Environment and credentials
 .env
 *.env
-!.env.example
+!src/.env.example
 
 # Python
 .venv/
@@ -16,10 +16,10 @@ target/
 
 # Docker data
 volumes/
-/data/*
-!/data/routes/
-/data/routes/*
-!/data/routes/*.json
+/src/data/*
+!/src/data/routes/
+/src/data/routes/*
+!/src/data/routes/*.json
 
 # Local IDE and OS files
 .vscode/

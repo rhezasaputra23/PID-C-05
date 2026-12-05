@@ -19,7 +19,7 @@ Proyek kelompok penutup mata kuliah PID. Selama 10 minggu Anda telah mempelajari
 | 1   | [Smart Building Energy](TOPIK-1.md)                    | Gedung perkantoran    | Rumah sakit           |
 | 2   | [Industrial Predictive Maintenance](TOPIK-2.md)        | Lini produksi CNC     | Stasiun pompa air     |
 | 3   | [Smart Greenhouse / Precision Agriculture](TOPIK-3.md) | Greenhouse hidroponik | Irigasi lahan terbuka |
-| 4   | [Fleet Telematics](TOPIK-4.md)                         | Bus kota              | Truk logistik         |
+| 4   | [Fleet Telematics](TOPIK-4.md)                        | Bus kota              | Truk logistik         |
 | 5   | [Data Center / Network Telemetry](TOPIK-5.md)          | Rak server            | Jaringan kampus       |
 
 ## Pemetaan Kelompok
@@ -48,49 +48,40 @@ Simulator Python ──MQTT──▶ Bridge ──▶ Kafka ──▶ Spark Stru
 
 | Komponen          | Ketentuan                                                             | Modul rujukan                    |
 | ----------------- | --------------------------------------------------------------------- | -------------------------------- |
-| Simulator         | Python, publish JSON ke MQTT, menyisipkan data kotor                  | `iot-kafka/`                     |
-| Ingestion         | MQTT → Kafka (bridge)                                                 | `iot-kafka/`, `stream/`          |
-| Stream processing | Spark Structured Streaming: agregasi _windowed_ dan alert real-time   | `spark/`, `batch-stream/`        |
-| Raw storage       | MongoDB menyimpan pesan mentah                                        | `mongo/`                         |
-| Master data       | MySQL menyimpan data referensi (perangkat, lokasi, ambang batas)      | `Mysql/`                         |
-| Batch ETL         | Pandas dengan pemeriksaan dan penanganan data quality                 | `ETL-Pandas/`, `data-quality/`   |
-| Orkestrasi        | Airflow DAG terjadwal untuk ETL dan pemuatan warehouse                | `airflow/`                       |
-| Data warehouse    | Star schema (minimal 1 tabel fakta, 3 dimensi), PostgreSQL atau MySQL | `Load-data ke warehouse/`        |
-| Dashboard         | Grafana atau Flask, menampilkan tampilan real-time **dan** historis   | `iot-kafka/`, `spark/`, `steam/` |
+| Simulator         | Python, publish JSON ke MQTT, menyisipkan data kotor                  | `src/bus_pipeline/simulator.py`  |
+| Ingestion         | MQTT → Kafka (bridge)                                                 | `src/bus_pipeline/bridge.py`     |
+| Stream processing | Spark Structured Streaming: agregasi _windowed_ dan alert real-time   | `src/bus_pipeline/streaming.py`  |
+| Raw storage       | MongoDB menyimpan pesan mentah                                        | `src/storage/mongodb/`           |
+| Master data       | MySQL menyimpan data referensi rute dan jadwal                        | `src/storage/mysql/`             |
+| Batch ETL         | Pandas dengan pemeriksaan dan penanganan data quality                 | `src/storage/etl/`               |
+| Orkestrasi        | Airflow DAG terjadwal untuk ETL dan pemuatan warehouse                | `src/airflow/`                   |
+| Data warehouse    | Star schema PostgreSQL                                                | `src/storage/postgresql/`        |
+| Dashboard         | Flask real-time/historis dan Grafana                                  | `src/bus_pipeline/dashboard.py`, `src/dashboard/grafana/` |
 
-## Docker Compose (storage and Airflow)
+## Menjalankan seluruh sistem dengan Docker Compose
 
-`docker-compose.yml` menyalakan MySQL, MongoDB, PostgreSQL, serta Airflow untuk
-pekerjaan storage dan ETL. Skema database diterapkan otomatis saat volume
-masih kosong, dan master data rute dimuat ke MySQL saat container pertama kali
-berjalan. Airflow menyediakan DAG ETL harian di `http://localhost:8080`;
-kredensial lokalnya diatur melalui `.env`.
+`docker-compose.yml` menyalakan seluruh stack: MySQL, MongoDB, PostgreSQL,
+Grafana, Airflow, Mosquitto, Kafka, simulator 20 bus, bridge MQTT-Kafka,
+Spark Structured Streaming, dan dashboard Flask. Skema database diterapkan
+saat volume baru dibuat dan master data rute dimuat ke MySQL.
 
 ```powershell
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-docker compose up
+if (-not (Test-Path .env)) { Copy-Item src/.env.example .env }
+docker compose up --build -d
+docker compose ps
 ```
 
-Jika `.env` sudah ada, jangan menimpanya. Compose menyediakan nilai default
-khusus lokal untuk Airflow. Untuk kredensial khusus, tambahkan variabel
-`AIRFLOW_*` dari `.env.example`; URI internal harus cocok dengan database dan
-karakter khusus pada user/password perlu di-encode sebagai komponen URI.
-Kredensial default hanya untuk penggunaan lokal. Login Airflow default adalah
-`airflow` / `change-me`.
+Jika `.env` sudah ada, jangan menimpanya. Pastikan variabel yang baru
+diperlukan dari `src/.env.example` tersedia; kredensial contoh hanya untuk lokal.
+Airflow tersedia di `http://localhost:18080` (default `airflow` /
+`change-me`), dashboard Flask di `http://localhost:5001`, dan Grafana di
+`http://localhost:3000` (user `admin`). Port host MySQL dan MongoDB default
+masing-masing `13306` dan `27117`; antar-container tetap menggunakan port
+internal standar.
 
 ## Pipeline streaming dan dashboard
 
-Untuk menyalakan seluruh sistem, gunakan Compose utama bersama overlay live.
-Overlay menambahkan Mosquitto, Kafka, simulator 20 bus, MQTT/Kafka bridge,
-Spark Structured Streaming, dan dashboard Flask. Jalankan dari root repo:
-
-```powershell
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-docker compose -f docker-compose.yml -f docker-compose.live.yml up --build -d
-docker compose -f docker-compose.yml -f docker-compose.live.yml ps
-```
-
-Dashboard tersedia di `http://localhost:5000`; API berada di
+Dashboard Flask menyediakan API di
 `/api/positions`, `/api/kpis`, `/api/alerts`, dan `/api/routes/performance`.
 Simulator berjalan pada satu pesan per bus per detik. Rate injeksi awal 1%
 untuk masing-masing jenis data kotor dan dapat diubah melalui
@@ -107,9 +98,9 @@ dasar sebelum injeksi duplikat. Kecepatan simulasi dapat diatur melalui
 `BACKFILL_TICK_SECONDS` (default 0,1 detik per menit simulasi):
 
 ```powershell
-docker compose -f docker-compose.yml -f docker-compose.live.yml stop simulator
-docker compose -f docker-compose.yml -f docker-compose.live.yml run --rm -e SIMULATOR_MODE=backfill simulator
-docker compose -f docker-compose.yml -f docker-compose.live.yml up -d simulator
+docker compose stop simulator
+docker compose run --rm -e SIMULATOR_MODE=backfill simulator
+docker compose up -d simulator
 ```
 
 Setelah tiap jendela UTC selesai, jalankan DAG `telemetry_batch_to_warehouse`
@@ -123,36 +114,28 @@ mengatur waktu berhenti di tiap terminal.
 Untuk menghentikan layanan tanpa menghapus data:
 
 ```powershell
-docker compose -f docker-compose.yml -f docker-compose.live.yml down
+docker compose down
 ```
 
 Acceptance Compose untuk alur streaming memakai project dan volume terpisah,
 serta menguji 20 posisi, rekaman mentah, KPI Spark, dan halaman dashboard:
 
 ```powershell
-python -m unittest discover -s tests -v
+python -m unittest discover -s src\tests -v
 ```
 
 Data mentah tetap tersimpan di MongoDB. Dashboard tetap menampilkan kartu status
-bus jika peta atau tile OpenStreetMap tidak dapat dimuat. Data terminal yang
-tersedia sekarang terbatas pada lima terminal, sehingga hasil ketepatan rute
-belum mencakup halte perantara.
-
-Untuk menjalankan di latar belakang:
-
-```powershell
-docker compose up --build -d
-docker compose ps
-```
+bus jika peta atau tile OpenStreetMap tidak dapat dimuat. Data stop yang tersedia
+saat ini terbatas pada lima terminal, sehingga hasil ketepatan rute belum
+mencakup halte perantara.
 
 Port database hanya dipublikasikan ke komputer lokal. Data disimpan dalam
 named volumes Docker dan tetap ada setelah container dihentikan. Jangan
 gunakan kredensial contoh untuk deployment selain lokal. DAG Airflow dibuat
 dalam keadaan paused dan hanya dapat memproses jendela yang memiliki manifest
 lengkap di koleksi MongoDB `data_quality_manifests`; formatnya dijelaskan di
-[panduan ETL](storage/etl/README.md). Koordinasikan penulisan manifest dengan
-pemilik simulator. Layanan streaming dan dashboard dijalankan melalui overlay
-yang dijelaskan pada bagian berikut.
+[panduan ETL](src/storage/etl/README.md). Layanan streaming membuat manifest harian;
+untuk backfill, trigger DAG secara manual untuk setiap jendela UTC yang tersedia.
 
 ## Skala Minimum
 
@@ -194,24 +177,52 @@ Setiap milestone diperiksa dengan daftar _pass/fail_.
 
 Untuk kelompok 3 orang, dua peran boleh digabung. Peran bersifat saran, tetapi **setiap anggota wajib memiliki minimal satu komponen** yang terlihat dari riwayat commit Git.
 
-Catatan pengerjaan JHONS: [docs/contributions/log_jhons.md](docs/contributions/log_jhons.md).
+Catatan pengerjaan JHONS: [src/docs/contributions/log_jhons.md](src/docs/contributions/log_jhons.md).
 
 ## Berkas yang Dikumpulkan
 
 ```text
-PID-C-XX/
-├── docker-compose.yml       # sistem berjalan dengan `docker compose up`
-├── README.md                # langkah menjalankan dari nol
-├── laporan.md               # arsitektur, skema, temuan data quality, analisis
+PID-C-05/
+├── docker-compose.yml
+├── README.md
+├── SPEC.md                  # spesifikasi proyek
+├── RUBRIK.md                # rubrik penilaian
+├── TOPIK-4.md               # ketentuan topik yang dipilih
+├── laporan.md
 ├── slides.pdf
-├── video-demo.(mp4|link)    # maksimal 5 menit, cadangan bila demo langsung gagal
-├── refleksi/                # satu berkas per anggota: NIM_Nama.md
-└── src/ ...                 # simulator, bridge, spark, dags, dashboard, sql
+├── video-demo.link
+├── refleksi/
+│   ├── TEMPLATE.md
+│   └── NIM_Nama.md           # satu refleksi yang ditulis sendiri per anggota
+└── src/
+    ├── airflow/              # DAG, image, dan konfigurasi Airflow
+    ├── bus_pipeline/         # simulator, bridge, Spark, dashboard Flask
+    ├── dashboard/            # Grafana dan aset peta
+    ├── data/routes/          # rute, halte, jadwal, dan geometri
+    ├── deployment/compose/   # overlay Compose untuk live dan acceptance
+    ├── docker/spark/         # image Spark
+    ├── docs/                 # arsitektur, keputusan, dan dokumen proyek
+    ├── mosquitto/            # konfigurasi MQTT
+    ├── storage/              # MongoDB, MySQL, ETL, PostgreSQL/warehouse
+    ├── tests/
+    ├── .env.example
+    ├── Dockerfile.live
+    ├── generate_route_paths.py
+    └── requirements-live.txt
 ```
 
 `laporan.md` minimal memuat: diagram arsitektur, skema pesan, star schema, ringkasan data quality (disisipkan vs. tertangkap), hasil tantangan signature, tiga temuan berbasis data, dan pernyataan penggunaan AI.
 
-Jangan mengumpulkan volume database, virtual environment, atau kata sandi pribadi. Gunakan `.env.example` untuk kredensial.
+Folder aplikasi, data, konfigurasi, dan pengujian berada di bawah `src/`.
+Dokumen acuan (`SPEC.md`, `RUBRIK.md`, `TOPIK-4.md`, `AGENTS.md`, `CONTEXT.md`)
+tetap di root agar mudah ditemukan. File konfigurasi Git/Docker juga tetap di
+root; `.env` lokal tidak dikumpulkan. Draf laporan dan
+bahan presentasi/demo ada di [laporan.md](laporan.md),
+[src/docs/slides-outline.md](src/docs/slides-outline.md), dan
+[src/docs/video-demo.md](src/docs/video-demo.md). Isi `slides.pdf`, tautan
+video, serta refleksi pribadi setelah materi final dan hasil runtime tersedia.
+
+Jangan mengumpulkan volume database, virtual environment, atau kata sandi pribadi. Gunakan `src/.env.example` untuk kredensial.
 
 ## Kebijakan AI Generatif
 
