@@ -1,0 +1,19 @@
+
+apiVersion: 1
+
+datasources:
+  - name: PID-C05-PostgreSQL
+    uid: pid-c05-postgres
+    type: postgres
+    access: proxy
+    url: postgres:5432
+    database: pid
+    user: pid
+    secureJsonData:
+      password: $__env{POSTGRES_PASSWORD}
+    jsonData:
+      sslmode: disable
+      postgresVersion: 1600
+      timescaledb: false
+    isDefault: false
+    editable: true

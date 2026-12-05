@@ -252,9 +252,9 @@ def _save_missed_visits(
                 message["run_id"], scheduled["terminal_id"], message["message_id"],
             ),
         )
-    alerts_collection.replace_one(
-        {"alert_id": alert["alert_id"]}, alert, upsert=True
-    )
+        alerts_collection.replace_one(
+            {"alert_id": alert["alert_id"]}, alert, upsert=True
+        )
 
 
 def _save_terminal_transition(

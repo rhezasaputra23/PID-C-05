@@ -1,3 +1,4 @@
+
 x-airflow-common: &airflow-common
   image: pid-c-05/storage-airflow:local
   build:
@@ -92,7 +93,7 @@ services:
     restart: unless-stopped
 
   postgres:
-    image: postgres:16
+    image: postgres:16-bookworm
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
       POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}
@@ -109,6 +110,22 @@ services:
       retries: 10
       start_period: 10s
     restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: pid-c05-grafana
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD in root .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./dashboard/grafana/data/route_paths.geojson:/usr/share/grafana/public/route_paths.geojson:ro
+      - ./dashboard/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
 
   airflow-init:
     <<: *airflow-common
@@ -158,3 +175,7 @@ volumes:
   mongodb_data:
   postgres_data:
   airflow_logs:
+
+  grafana_data:
+    external: true
+    name: grafana_grafana_data

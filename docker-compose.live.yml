@@ -8,7 +8,7 @@ services:
     restart: unless-stopped
 
   kafka:
-    image: apache/kafka:4.4.0
+    image: apache/kafka:3.9.1
     hostname: kafka
     ports:
       - "127.0.0.1:9092:9092"
@@ -27,13 +27,13 @@ services:
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
     healthcheck:
       test: ["CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list >/dev/null 2>&1"]
-      interval: 5s
+      interval: 10s
       timeout: 5s
-      retries: 30
+      retries: 20
     restart: unless-stopped
 
   kafka-init:
-    image: apache/kafka:4.4.0
+    image: apache/kafka:3.9.1
     depends_on:
       kafka:
         condition: service_healthy
@@ -137,7 +137,7 @@ services:
       POSTGRES_DSN: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       MAP_TILE_URL: ${MAP_TILE_URL:-https://tile.openstreetmap.org/{z}/{x}/{y}.png}
     ports:
-      - "127.0.0.1:${PID_C05_TEST_DASHBOARD_PORT:-5000}:5000"
+      - "127.0.0.1:5001:5000"
     depends_on:
       postgres:
         condition: service_healthy
