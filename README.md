@@ -177,7 +177,6 @@ Setiap milestone diperiksa dengan daftar _pass/fail_.
 
 Untuk kelompok 3 orang, dua peran boleh digabung. Peran bersifat saran, tetapi **setiap anggota wajib memiliki minimal satu komponen** yang terlihat dari riwayat commit Git.
 
-Catatan pengerjaan JHONS: [src/docs/contributions/log_jhons.md](src/docs/contributions/log_jhons.md).
 
 ## Berkas yang Dikumpulkan
 
