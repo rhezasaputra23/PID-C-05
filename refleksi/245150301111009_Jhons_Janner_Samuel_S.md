@@ -1,7 +1,7 @@
 # Refleksi Individu — Proyek Akhir PID-C-05
 
 - **Nama:** Jhons Janner Samuel S
-- **NIM:** `245150301111009
+- **NIM:** 245150301111009
 - **Kelompok / Topik:** PID-C-05 — Topik 4 (*Fleet Telematics*), Varian A (Bus Kota)
 - **Peran Utama:** *Storage, Data Quality, Batch ETL, Warehouse & Airflow Orchestration*
 
