@@ -11,6 +11,6 @@ COPY --chown=airflow:root dags /opt/airflow/dags
 COPY --chown=airflow:root src /opt/airflow/src
 COPY --chown=airflow:root database /opt/airflow/database
 COPY --chown=airflow:root docker/airflow/entrypoint.sh /opt/airflow/entrypoint.sh
-RUN chmod +x /opt/airflow/entrypoint.sh
+RUN sed -i 's/\r$//' /opt/airflow/entrypoint.sh && chmod +x /opt/airflow/entrypoint.sh
 
 ENTRYPOINT ["/opt/airflow/entrypoint.sh"]

@@ -2,6 +2,8 @@
 -- Coordinates and road geometry are derived from OpenStreetMap/OSRM, accessed 2026-12-06.
 -- OSM data is © OpenStreetMap contributors (ODbL): https://www.openstreetmap.org/copyright
 
+SET NAMES utf8mb4;
+
 CREATE TABLE IF NOT EXISTS routes (
     route_id VARCHAR(10) PRIMARY KEY,
     route_name VARCHAR(80) NOT NULL,
