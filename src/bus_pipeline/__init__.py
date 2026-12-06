@@ -1,1 +1,1 @@
-"""Live telemetry services for PID-C-05."""
+"""PID-C-05 bus telemetry services."""

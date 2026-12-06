@@ -6,7 +6,7 @@ The PID-C-05 team needs to demonstrate an end-to-end data platform for a simulat
 
 ## Solution
 
-Build a local Docker Compose system for 20 simulated buses across four simulated corridors in Malang. Each corridor has five buses, real stop coordinates, and a road-following route path. The simulator publishes combined position and passenger telemetry over MQTT; a bridge sends it to Kafka, and Spark Structured Streaming produces current positions, windowed KPIs, stop events, and alerts. MongoDB retains raw telemetry. MySQL stores route, stop, and schedule master data. Airflow runs Pandas ETL and data-quality handling, then loads a PostgreSQL star-schema warehouse. PostgreSQL also serves current streaming projections to a Flask dashboard with a live map and historical views.
+Build a local Docker Compose system for 20 simulated buses across two simulated corridors in Malang (`MLG-01` and `MLG-02`). Each corridor has ten buses, representative OSM/OSRM stop coordinates, and a road-following route path. The simulator publishes combined position and passenger telemetry over MQTT; a bridge sends it to Kafka, and Spark Structured Streaming produces current positions, windowed KPIs, stop events, and alerts. MongoDB retains raw telemetry. MySQL stores route, stop, and schedule master data. Airflow runs Pandas ETL and data-quality handling, then loads a PostgreSQL star-schema warehouse. PostgreSQL also serves current streaming projections to a Flask dashboard with a live map and historical views.
 
 The simulator supports reproducible seven-day backfill at a configurable default rate of one message per bus per minute, and a real-time demonstration mode at one message per second per bus. It injects four configurable dirty-data cases and reports injected, detected, and handled counts for each.
 
@@ -42,8 +42,8 @@ The simulator supports reproducible seven-day backfill at a configurable default
 
 ## Implementation Decisions
 
-- The domain is city buses in Malang, Topik 4 Varian A. The four corridors are project simulations using real stop coordinates and road-following paths; they are not represented as official current transit routes.
-- The fleet contains 20 buses, five per corridor. Service simulation runs from 05:00 to 23:00; each bus repeats its route as a round trip, pauses ten minutes at the terminal, and initial departures are staggered by 15 minutes.
+- The domain is city buses in Malang, Topik 4 Varian A. The two corridors (`MLG-01` and `MLG-02`) are project simulations using representative OSM/OSRM stop coordinates and road-following paths; they are not represented as official current transit routes.
+- The fleet contains 20 buses, ten per corridor. Service simulation runs according to the seeded MySQL schedule (`05:00`–`21:00` WIB); each bus repeats its route as a round trip with terminal dwell between cycles.
 - Each bus emits one combined message containing its identity, timestamp, route, GPS position, speed, heading, passengers in, passengers out, and occupancy. Real-time mode targets one message per second per bus.
 - Backfill covers seven simulated days and is reproducible with a configurable seed and generation rate. The default is one message per minute per bus.
 - Passenger capacity is 40. Passenger counts are nonnegative integers; boarding and alighting occur at stops, and occupancy remains within 0–40.
@@ -76,7 +76,7 @@ The simulator supports reproducible seven-day backfill at a configurable default
 - Fleet Telematics Varian B (logistics trucks), other course topics, or production deployment.
 - Paid cloud services or external managed infrastructure.
 - Machine-learning prediction; the signature challenge uses deterministic rules and statistical thresholds.
-- Claiming the four simulated corridors are official current Malang transit routes.
+- Claiming the two simulated corridors are official current Malang transit routes.
 - A full offline basemap. Route geometry and stop data are local, while map tiles may be unavailable; the dashboard retains its bus list/status fallback.
 
 ## Further Notes

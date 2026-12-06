@@ -1,0 +1,499 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+2 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Pages /Kids [6 0 R 8 0 R 10 0 R 12 0 R 14 0 R 16 0 R 18 0 R 20 0 R] /Count 8 >>
+endobj
+5 0 obj
+<< /Length 1218 >>
+stream
+0.080 0.190 0.150 rg
+0.0 0.0 960.0 540.0 re f
+0.150 0.390 0.920 rg
+0.0 96.0 960.0 6.0 re f
+0.920 0.350 0.050 rg
+0.0 88.0 960.0 4.0 re f
+BT /F2 14.0 Tf 0.650 0.850 0.750 rg 60.0 415.0 Td (PROYEK AKHIR PENGOLAHAN DAN INTEGRASI DATA) Tj ET
+BT /F2 36.0 Tf 1.000 1.000 1.000 rg 60.0 365.0 Td (PID-C-05: City Bus Fleet Telematics) Tj ET
+BT /F1 22.0 Tf 0.880 0.930 0.900 rg 60.0 325.0 Td (Topik 4 - Varian A \(Armada Bus Kota Malang Raya\)) Tj ET
+BT /F1 14.0 Tf 0.800 0.880 0.840 rg 60.0 260.0 Td (20 Bus Simulasi | 2 Koridor \(MLG-01 & MLG-02\) | 11 Halte | 7 Hari Backfill \(201.600 Pesan\)) Tj ET
+BT /F2 14.0 Tf 1.000 1.000 1.000 rg 60.0 205.0 Td (Tim Pengembang:) Tj ET
+BT /F1 13.0 Tf 0.900 0.940 0.920 rg 60.0 180.0 Td (1. Maulana Rheza Saputra - Simulator, MQTT, Kafka Bridge, Spark Streaming) Tj ET
+BT /F1 13.0 Tf 0.900 0.940 0.920 rg 60.0 156.0 Td (2. Surya Ananta - Master Data Rute/Halte, Signature Varian A, KPI & Dashboard Leaflet) Tj ET
+BT /F1 13.0 Tf 0.900 0.940 0.920 rg 60.0 132.0 Td (3. Jhons Janner Samuel S - Backfill 7 Hari, Data Quality, ETL Pandas, Star Schema & Airflow) Tj ET
+BT /F1 12.0 Tf 0.680 0.780 0.730 rg 60.0 52.0 Td (Desember 2026 | Seluruh layanan berjalan lokal dengan Docker Compose) Tj ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 4 0 R /MediaBox [0 0 960 540] /Resources << /Font << /F1 1 0 R /F2 2 0 R /F3 3 0 R >> >> /Contents 5 0 R >>
+endobj
+7 0 obj
+<< /Length 2623 >>
+stream
+0.960 0.970 0.960 rg
+0.0 0.0 960.0 540.0 re f
+0.090 0.220 0.170 rg
+0.0 458.0 960.0 82.0 re f
+0.150 0.390 0.920 rg
+0.0 454.0 960.0 4.0 re f
+BT /F2 24.0 Tf 1.000 1.000 1.000 rg 42.0 496.0 Td (1. Latar Belakang & Cakupan Sistem) Tj ET
+BT /F1 12.0 Tf 0.800 0.880 0.840 rg 42.0 472.0 Td (Pemantauan armada real-time dan evaluasi ketepatan waktu historis 7 hari) Tj ET
+BT /F1 10.0 Tf 0.400 0.460 0.420 rg 865.0 20.0 Td (PID-C-05 | 2/8) Tj ET
+1.000 1.000 1.000 rg
+0.820 0.860 0.830 RG 1.00 w
+42.0 330.0 280.0 95.0 re B
+0.150 0.390 0.920 rg
+42.0 419.0 280.0 6.0 re f
+BT /F2 17.0 Tf 0.090 0.130 0.110 rg 58.0 392.0 Td (20 Unit Bus) Tj ET
+BT /F1 13.0 Tf 0.300 0.360 0.320 rg 58.0 366.0 Td (10 bus Koridor I \(MLG-01\)) Tj ET
+BT /F1 13.0 Tf 0.300 0.360 0.320 rg 58.0 346.0 Td (10 bus Koridor II \(MLG-02\)) Tj ET
+1.000 1.000 1.000 rg
+0.820 0.860 0.830 RG 1.00 w
+340.0 330.0 280.0 95.0 re B
+0.040 0.470 0.340 rg
+340.0 419.0 280.0 6.0 re f
+BT /F2 17.0 Tf 0.090 0.130 0.110 rg 356.0 392.0 Td (11 Halte & 26 Kunjungan) Tj ET
+BT /F1 13.0 Tf 0.300 0.360 0.320 rg 356.0 366.0 Td (Geometri jalan OSM/OSRM) Tj ET
+BT /F1 13.0 Tf 0.300 0.360 0.320 rg 356.0 346.0 Td (Radius geofence halte 50 m) Tj ET
+1.000 1.000 1.000 rg
+0.820 0.860 0.830 RG 1.00 w
+638.0 330.0 280.0 95.0 re B
+0.920 0.350 0.050 rg
+638.0 419.0 280.0 6.0 re f
+BT /F2 17.0 Tf 0.090 0.130 0.110 rg 654.0 392.0 Td (Live + Historis 7 Hari) Tj ET
+BT /F1 13.0 Tf 0.300 0.360 0.320 rg 654.0 366.0 Td (Live: 1 pesan/dtk/bus) Tj ET
+BT /F1 13.0 Tf 0.300 0.360 0.320 rg 654.0 346.0 Td (Backfill: 1 pesan/mnt/bus \(201.600\)) Tj ET
+0.150 0.390 0.920 rg
+42.0 289.0 6.0 6.0 re f
+BT /F1 13.5 Tf 0.090 0.130 0.110 rg 58.0 285.0 Td (Koridor I \(MLG-01\): Terminal Hamid Rusdi - Terminal Batu PP \(66,5 km, siklus 210 mnt, headway 22 mnt\).) Tj ET
+0.150 0.390 0.920 rg
+42.0 257.0 6.0 6.0 re f
+BT /F1 13.5 Tf 0.090 0.130 0.110 rg 58.0 253.0 Td (Koridor II \(MLG-02\): Terminal Talangagung - Terminal Madyopuro PP \(76,0 km, siklus 180 mnt, headway 19 mnt\).) Tj ET
+0.150 0.390 0.920 rg
+42.0 225.0 6.0 6.0 re f
+BT /F1 13.5 Tf 0.090 0.130 0.110 rg 58.0 221.0 Td (Payload telematika terpadu: koordinat GPS, kecepatan \(0-60 km/jam\), arah, dan penumpang \(kapasitas 0-40\).) Tj ET
+0.150 0.390 0.920 rg
+42.0 193.0 6.0 6.0 re f
+BT /F1 13.5 Tf 0.090 0.130 0.110 rg 58.0 189.0 Td (Batasan eksplisit: koordinat halte & jadwal berupa simulasi representatif berbasis OSM/OSRM, bukan GTFS resmi.) Tj ET
+0.150 0.390 0.920 rg
+42.0 161.0 6.0 6.0 re f
+BT /F1 13.5 Tf 0.090 0.130 0.110 rg 58.0 157.0 Td (Fallback UI: daftar status armada tetap berfungsi penuh meskipun tile peta internet tidak dapat dimuat.) Tj ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 4 0 R /MediaBox [0 0 960 540] /Resources << /Font << /F1 1 0 R /F2 2 0 R /F3 3 0 R >> >> /Contents 7 0 R >>
+endobj
+9 0 obj
+<< /Length 3914 >>
+stream
+0.960 0.970 0.960 rg
+0.0 0.0 960.0 540.0 re f
+0.090 0.220 0.170 rg
+0.0 458.0 960.0 82.0 re f
+0.150 0.390 0.920 rg
+0.0 454.0 960.0 4.0 re f
+BT /F2 24.0 Tf 1.000 1.000 1.000 rg 42.0 496.0 Td (2. Arsitektur Core Stack End-to-End) Tj ET
+BT /F1 12.0 Tf 0.800 0.880 0.840 rg 42.0 472.0 Td (Integrasi 10 layanan kontainer pada Docker Compose lokal \(ADR-0001\)) Tj ET
+BT /F1 10.0 Tf 0.400 0.460 0.420 rg 865.0 20.0 Td (PID-C-05 | 3/8) Tj ET
+1.000 1.000 1.000 rg
+0.150 0.390 0.920 RG 2.00 w
+42.0 330.0 155.0 72.0 re B
+0.150 0.390 0.920 rg
+42.0 394.0 155.0 8.0 re f
+BT /F2 13.0 Tf 0.090 0.130 0.110 rg 52.0 370.0 Td (Simulator Python) Tj ET
+BT /F1 11.0 Tf 0.320 0.380 0.340 rg 52.0 348.0 Td (20 bus + DirtyData) Tj ET
+1.000 1.000 1.000 rg
+0.150 0.390 0.920 RG 2.00 w
+225.0 330.0 145.0 72.0 re B
+0.150 0.390 0.920 rg
+225.0 394.0 145.0 8.0 re f
+BT /F2 13.0 Tf 0.090 0.130 0.110 rg 235.0 370.0 Td (MQTT + Bridge) Tj ET
+BT /F1 11.0 Tf 0.320 0.380 0.340 rg 235.0 348.0 Td (Mosquitto -> Kafka) Tj ET
+1.000 1.000 1.000 rg
+0.150 0.390 0.920 RG 2.00 w
+398.0 330.0 145.0 72.0 re B
+0.150 0.390 0.920 rg
+398.0 394.0 145.0 8.0 re f
+BT /F2 13.0 Tf 0.090 0.130 0.110 rg 408.0 370.0 Td (Apache Kafka) Tj ET
+BT /F1 11.0 Tf 0.320 0.380 0.340 rg 408.0 348.0 Td (Topic bus-telemetry) Tj ET
+1.000 1.000 1.000 rg
+0.040 0.470 0.340 RG 2.00 w
+571.0 330.0 175.0 72.0 re B
+0.040 0.470 0.340 rg
+571.0 394.0 175.0 8.0 re f
+BT /F2 13.0 Tf 0.090 0.130 0.110 rg 581.0 370.0 Td (Spark Streaming) Tj ET
+BT /F1 11.0 Tf 0.320 0.380 0.340 rg 581.0 348.0 Td (DQ + Signature + KPI) Tj ET
+1.000 1.000 1.000 rg
+0.920 0.350 0.050 RG 2.00 w
+774.0 330.0 144.0 72.0 re B
+0.920 0.350 0.050 rg
+774.0 394.0 144.0 8.0 re f
+BT /F2 13.0 Tf 0.090 0.130 0.110 rg 784.0 370.0 Td (Flask + Leaflet) Tj ET
+BT /F1 11.0 Tf 0.320 0.380 0.340 rg 784.0 348.0 Td (Live & 7d UI :5000) Tj ET
+1.000 1.000 1.000 rg
+0.350 0.300 0.650 RG 2.00 w
+42.0 165.0 190.0 78.0 re B
+0.350 0.300 0.650 rg
+42.0 235.0 190.0 8.0 re f
+BT /F2 13.0 Tf 0.090 0.130 0.110 rg 52.0 205.0 Td (MySQL 8.4 Master) Tj ET
+BT /F1 11.0 Tf 0.320 0.380 0.340 rg 52.0 183.0 Td (routes, stops, schedules) Tj ET
+1.000 1.000 1.000 rg
+0.040 0.470 0.340 RG 2.00 w
+275.0 165.0 200.0 78.0 re B
+0.040 0.470 0.340 rg
+275.0 235.0 200.0 8.0 re f
+BT /F2 13.0 Tf 0.090 0.130 0.110 rg 285.0 205.0 Td (MongoDB 8.0 Raw) Tj ET
+BT /F1 11.0 Tf 0.320 0.380 0.340 rg 285.0 183.0 Td (telemetry + backfill_runs) Tj ET
+1.000 1.000 1.000 rg
+0.800 0.450 0.050 RG 2.00 w
+515.0 165.0 195.0 78.0 re B
+0.800 0.450 0.050 rg
+515.0 235.0 195.0 8.0 re f
+BT /F2 13.0 Tf 0.090 0.130 0.110 rg 525.0 205.0 Td (Airflow + Pandas) Tj ET
+BT /F1 11.0 Tf 0.320 0.380 0.340 rg 525.0 183.0 Td (DAG @daily \(:8080\)) Tj ET
+1.000 1.000 1.000 rg
+0.090 0.220 0.170 RG 2.00 w
+745.0 165.0 173.0 78.0 re B
+0.090 0.220 0.170 rg
+745.0 235.0 173.0 8.0 re f
+BT /F2 13.0 Tf 0.090 0.130 0.110 rg 755.0 205.0 Td (PostgreSQL 17) Tj ET
+BT /F1 11.0 Tf 0.320 0.380 0.340 rg 755.0 183.0 Td (Live + Star Schema) Tj ET
+0.200 0.250 0.220 RG 2.00 w 197.0 366.0 m 225.0 366.0 l S
+0.200 0.250 0.220 RG 2.00 w 370.0 366.0 m 398.0 366.0 l S
+0.200 0.250 0.220 RG 2.00 w 543.0 366.0 m 571.0 366.0 l S
+0.040 0.470 0.340 RG 2.00 w 658.0 330.0 m 375.0 243.0 l S
+0.090 0.220 0.170 RG 2.00 w 680.0 330.0 m 820.0 243.0 l S
+0.800 0.450 0.050 RG 2.00 w 475.0 204.0 m 515.0 204.0 l S
+0.800 0.450 0.050 RG 2.00 w 710.0 204.0 m 745.0 204.0 l S
+0.920 0.350 0.050 RG 2.00 w 835.0 243.0 m 835.0 330.0 l S
+BT /F2 14.0 Tf 0.090 0.130 0.110 rg 42.0 108.0 Td (Keunggulan Desain:) Tj ET
+0.150 0.390 0.920 rg
+42.0 86.0 6.0 6.0 re f
+BT /F1 12.5 Tf 0.090 0.130 0.110 rg 58.0 82.0 Td (Modul data_quality.py & signature.py dipakai bersama oleh Spark Streaming dan Batch ETL Pandas \(konsisten 100%\).) Tj ET
+0.150 0.390 0.920 rg
+42.0 62.0 6.0 6.0 re f
+BT /F1 12.5 Tf 0.090 0.130 0.110 rg 58.0 58.0 Td (ETL Pandas dipartisi per bus_id \(~10.080 baris/partisi\) sehingga hemat memori \(<50 MB\) di lingkungan 6 GB RAM.) Tj ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 4 0 R /MediaBox [0 0 960 540] /Resources << /Font << /F1 1 0 R /F2 2 0 R /F3 3 0 R >> >> /Contents 9 0 R >>
+endobj
+11 0 obj
+<< /Length 2029 >>
+stream
+0.960 0.970 0.960 rg
+0.0 0.0 960.0 540.0 re f
+0.090 0.220 0.170 rg
+0.0 458.0 960.0 82.0 re f
+0.150 0.390 0.920 rg
+0.0 454.0 960.0 4.0 re f
+BT /F2 24.0 Tf 1.000 1.000 1.000 rg 42.0 496.0 Td (3. Tantangan Signature Varian A & KPI Streaming) Tj ET
+BT /F1 12.0 Tf 0.800 0.880 0.840 rg 42.0 472.0 Td (Deteksi deterministik berbasis rumus Haversine dan proyeksi segmen koridor) Tj ET
+BT /F1 10.0 Tf 0.400 0.460 0.420 rg 865.0 20.0 Td (PID-C-05 | 4/8) Tj ET
+1.000 1.000 1.000 rg
+0.820 0.860 0.830 RG 1.00 w
+42.0 379.0 876.0 52.0 re B
+BT /F2 14.0 Tf 0.090 0.220 0.170 rg 58.0 407.0 Td (Geofence Halte 50 m) Tj ET
+BT /F1 13.0 Tf 0.250 0.310 0.280 rg 285.0 407.0 Td (Event arrival saat masuk <= 50 m dari halte; departure saat meninggalkan geofence halte.) Tj ET
+1.000 1.000 1.000 rg
+0.820 0.860 0.830 RG 1.00 w
+42.0 313.0 876.0 52.0 re B
+BT /F2 14.0 Tf 0.090 0.220 0.170 rg 58.0 341.0 Td (Late Arrival \(> 5 Menit\)) Tj ET
+BT /F1 13.0 Tf 0.250 0.310 0.280 rg 285.0 341.0 Td (Bandingkan waktu tiba aktual vs jadwal trip MySQL; terbitkan alert late_arrival jika delay > 300 dtk.) Tj ET
+1.000 1.000 1.000 rg
+0.820 0.860 0.830 RG 1.00 w
+42.0 247.0 876.0 52.0 re B
+BT /F2 14.0 Tf 0.090 0.220 0.170 rg 58.0 275.0 Td (Missed Stop \(> 10 Menit\)) Tj ET
+BT /F1 13.0 Tf 0.250 0.310 0.280 rg 285.0 275.0 Td (Jika lewat 600 dtk dari jadwal tanpa arrival, catat event missed \(dihitung tidak tepat waktu\).) Tj ET
+1.000 1.000 1.000 rg
+0.820 0.860 0.830 RG 1.00 w
+42.0 181.0 876.0 52.0 re B
+BT /F2 14.0 Tf 0.090 0.220 0.170 rg 58.0 209.0 Td (Route Deviation \(> 200 m\)) Tj ET
+BT /F1 13.0 Tf 0.250 0.310 0.280 rg 285.0 209.0 Td (Alert aktif setelah 2 pembacaan GPS valid berturut-turut > 200 m dari garis koridor; resolve saat kembali.) Tj ET
+1.000 1.000 1.000 rg
+0.820 0.860 0.830 RG 1.00 w
+42.0 115.0 876.0 52.0 re B
+BT /F2 14.0 Tf 0.090 0.220 0.170 rg 58.0 143.0 Td (KPI Window 1 & 15 Menit) Tj ET
+BT /F1 13.0 Tf 0.250 0.310 0.280 rg 285.0 143.0 Td (Kecepatan rata-rata armada + jumlah bus bergerak \(> 1 km/jam\) vs berhenti \(<= 1 km/jam\).) Tj ET
+endstream
+endobj
+12 0 obj
+<< /Type /Page /Parent 4 0 R /MediaBox [0 0 960 540] /Resources << /Font << /F1 1 0 R /F2 2 0 R /F3 3 0 R >> >> /Contents 11 0 R >>
+endobj
+13 0 obj
+<< /Length 2980 >>
+stream
+0.960 0.970 0.960 rg
+0.0 0.0 960.0 540.0 re f
+0.090 0.220 0.170 rg
+0.0 458.0 960.0 82.0 re f
+0.150 0.390 0.920 rg
+0.0 454.0 960.0 4.0 re f
+BT /F2 24.0 Tf 1.000 1.000 1.000 rg 42.0 496.0 Td (4. Star Schema Warehouse & Orkestrasi Airflow) Tj ET
+BT /F1 12.0 Tf 0.800 0.880 0.840 rg 42.0 472.0 Td (1 Tabel Fakta + 4 Tabel Dimensi dengan strategi Upsert Idempoten) Tj ET
+BT /F1 10.0 Tf 0.400 0.460 0.420 rg 865.0 20.0 Td (PID-C-05 | 5/8) Tj ET
+1.000 1.000 1.000 rg
+0.090 0.220 0.170 RG 1.50 w
+42.0 230.0 420.0 195.0 re B
+BT /F2 15.0 Tf 0.090 0.130 0.110 rg 58.0 398.0 Td (Star Schema PostgreSQL \(warehouse.sql\)) Tj ET
+0.150 0.390 0.920 rg
+58.0 372.0 6.0 6.0 re f
+BT /F1 13.0 Tf 0.090 0.130 0.110 rg 74.0 368.0 Td (Fakta: fact_stop_event \(8.391 kunjungan 7 hari\)) Tj ET
+0.150 0.390 0.920 rg
+58.0 346.0 6.0 6.0 re f
+BT /F1 13.0 Tf 0.090 0.130 0.110 rg 74.0 342.0 Td (Grain: 1 baris per \(bus, rute, halte, jadwal\)) Tj ET
+0.150 0.390 0.920 rg
+58.0 320.0 6.0 6.0 re f
+BT /F1 13.0 Tf 0.090 0.130 0.110 rg 74.0 316.0 Td (Dimensi: dim_route \(2\), dim_bus \(20\)) Tj ET
+0.150 0.390 0.920 rg
+58.0 294.0 6.0 6.0 re f
+BT /F1 13.0 Tf 0.090 0.130 0.110 rg 74.0 290.0 Td (Dimensi: dim_stop \(11\), dim_time \(jam WIB\)) Tj ET
+0.150 0.390 0.920 rg
+58.0 268.0 6.0 6.0 re f
+BT /F1 13.0 Tf 0.090 0.130 0.110 rg 74.0 264.0 Td (Idempotensi: ON CONFLICT \(event_natural_key\)) Tj ET
+1.000 1.000 1.000 rg
+0.800 0.450 0.050 RG 1.50 w
+498.0 230.0 420.0 195.0 re B
+BT /F2 15.0 Tf 0.090 0.130 0.110 rg 514.0 398.0 Td (DAG Airflow: pid_c05_bus_warehouse_etl) Tj ET
+0.150 0.390 0.920 rg
+514.0 372.0 6.0 6.0 re f
+BT /F1 13.0 Tf 0.090 0.130 0.110 rg 530.0 368.0 Td (Jadwal: @daily | retries=2 | max_active_runs=1) Tj ET
+0.150 0.390 0.920 rg
+514.0 346.0 6.0 6.0 re f
+BT /F1 13.0 Tf 0.090 0.130 0.110 rg 530.0 342.0 Td (1. ensure_warehouse_schema \(DDL idempoten\)) Tj ET
+0.150 0.390 0.920 rg
+514.0 320.0 6.0 6.0 re f
+BT /F1 13.0 Tf 0.090 0.130 0.110 rg 530.0 316.0 Td (2. ensure_backfill_data \(skip jika sudah ada\)) Tj ET
+0.150 0.390 0.920 rg
+514.0 294.0 6.0 6.0 re f
+BT /F1 13.0 Tf 0.090 0.130 0.110 rg 530.0 290.0 Td (3. run_pandas_etl \(DQ + transform + upsert\)) Tj ET
+0.150 0.390 0.920 rg
+514.0 268.0 6.0 6.0 re f
+BT /F1 13.0 Tf 0.090 0.130 0.110 rg 530.0 264.0 Td (4. verify_warehouse_idempotency \(cek integritas\)) Tj ET
+0.910 0.950 0.920 rg
+0.720 0.820 0.750 RG 1.00 w
+42.0 80.0 876.0 120.0 re B
+BT /F2 14.0 Tf 0.090 0.130 0.110 rg 58.0 170.0 Td (Bukti Idempotensi Terverifikasi:) Tj ET
+BT /F1 12.5 Tf 0.090 0.130 0.110 rg 58.0 142.0 Td (- Backfill menggunakan _id deterministik \(backfill:7d-backfill:tick:idx\) -> duplikat message_id tetap tersimpan mentah.) Tj ET
+BT /F1 12.5 Tf 0.090 0.130 0.110 rg 58.0 118.0 Td (- Eksekusi ulang python -m bus_pipeline.etl saat live streaming berjalan menjaga fact_stop_event tetap 8.391 baris.) Tj ET
+BT /F1 12.5 Tf 0.090 0.130 0.110 rg 58.0 94.0 Td (- Simulasi kegagalan transien pada unit test membuktikan task ETL pulih otomatis pada percobaan ke-2.) Tj ET
+endstream
+endobj
+14 0 obj
+<< /Type /Page /Parent 4 0 R /MediaBox [0 0 960 540] /Resources << /Font << /F1 1 0 R /F2 2 0 R /F3 3 0 R >> >> /Contents 13 0 R >>
+endobj
+15 0 obj
+<< /Length 4097 >>
+stream
+0.960 0.970 0.960 rg
+0.0 0.0 960.0 540.0 re f
+0.090 0.220 0.170 rg
+0.0 458.0 960.0 82.0 re f
+0.150 0.390 0.920 rg
+0.0 454.0 960.0 4.0 re f
+BT /F2 24.0 Tf 1.000 1.000 1.000 rg 42.0 496.0 Td (5. Evaluasi Data Quality: Disisipkan vs. Tertangkap) Tj ET
+BT /F1 12.0 Tf 0.800 0.880 0.840 rg 42.0 472.0 Td (Injeksi terkontrol 1% per tipe \(DIRTY_SEED=42\) pada 201.600 pesan 7 hari) Tj ET
+BT /F1 10.0 Tf 0.400 0.460 0.420 rg 865.0 20.0 Td (PID-C-05 | 6/8) Tj ET
+0.090 0.220 0.170 rg
+42.0 378.0 876.0 36.0 re f
+BT /F2 13.0 Tf 1.000 1.000 1.000 rg 55.0 391.0 Td (Jenis Data Kotor) Tj ET
+BT /F2 13.0 Tf 1.000 1.000 1.000 rg 245.0 391.0 Td (Disposition Eksplisit) Tj ET
+BT /F2 13.0 Tf 1.000 1.000 1.000 rg 520.0 391.0 Td (Injected) Tj ET
+BT /F2 13.0 Tf 1.000 1.000 1.000 rg 620.0 391.0 Td (Detected) Tj ET
+BT /F2 13.0 Tf 1.000 1.000 1.000 rg 720.0 391.0 Td (Handled) Tj ET
+BT /F2 13.0 Tf 1.000 1.000 1.000 rg 820.0 391.0 Td (Akurasi) Tj ET
+1.000 1.000 1.000 rg
+0.840 0.880 0.850 RG 1.00 w
+42.0 330.0 876.0 36.0 re B
+BT /F1 12.5 Tf 0.090 0.130 0.110 rg 55.0 343.0 Td (missing_coordinates) Tj ET
+BT /F1 12.5 Tf 0.090 0.130 0.110 rg 245.0 343.0 Td (quarantined_missing_coordinates) Tj ET
+BT /F1 12.5 Tf 0.090 0.130 0.110 rg 520.0 343.0 Td (1.986) Tj ET
+BT /F1 12.5 Tf 0.090 0.130 0.110 rg 620.0 343.0 Td (1.986) Tj ET
+BT /F1 12.5 Tf 0.090 0.130 0.110 rg 720.0 343.0 Td (1.986) Tj ET
+BT /F1 12.5 Tf 0.090 0.130 0.110 rg 820.0 343.0 Td (100,00%) Tj ET
+0.950 0.970 0.950 rg
+0.840 0.880 0.850 RG 1.00 w
+42.0 292.0 876.0 36.0 re B
+BT /F1 12.5 Tf 0.090 0.130 0.110 rg 55.0 305.0 Td (gps_jump \(>60 km/jam\)) Tj ET
+BT /F1 12.5 Tf 0.090 0.130 0.110 rg 245.0 305.0 Td (excluded_gps_jump) Tj ET
+BT /F1 12.5 Tf 0.090 0.130 0.110 rg 520.0 305.0 Td (1.976) Tj ET
+BT /F1 12.5 Tf 0.090 0.130 0.110 rg 620.0 305.0 Td (1.976) Tj ET
+BT /F1 12.5 Tf 0.090 0.130 0.110 rg 720.0 305.0 Td (1.976) Tj ET
+BT /F1 12.5 Tf 0.090 0.130 0.110 rg 820.0 305.0 Td (100,00%) Tj ET
+1.000 1.000 1.000 rg
+0.840 0.880 0.850 RG 1.00 w
+42.0 254.0 876.0 36.0 re B
+BT /F1 12.5 Tf 0.090 0.130 0.110 rg 55.0 267.0 Td (duplicate \(ID sama\)) Tj ET
+BT /F1 12.5 Tf 0.090 0.130 0.110 rg 245.0 267.0 Td (deduplicated_drop) Tj ET
+BT /F1 12.5 Tf 0.090 0.130 0.110 rg 520.0 267.0 Td (2.004) Tj ET
+BT /F1 12.5 Tf 0.090 0.130 0.110 rg 620.0 267.0 Td (2.004) Tj ET
+BT /F1 12.5 Tf 0.090 0.130 0.110 rg 720.0 267.0 Td (2.004) Tj ET
+BT /F1 12.5 Tf 0.090 0.130 0.110 rg 820.0 267.0 Td (100,00%) Tj ET
+0.950 0.970 0.950 rg
+0.840 0.880 0.850 RG 1.00 w
+42.0 216.0 876.0 36.0 re B
+BT /F1 12.5 Tf 0.090 0.130 0.110 rg 55.0 229.0 Td (late_out_of_order \(-3m\)) Tj ET
+BT /F1 12.5 Tf 0.090 0.130 0.110 rg 245.0 229.0 Td (retained_raw_only_late) Tj ET
+BT /F1 12.5 Tf 0.090 0.130 0.110 rg 520.0 229.0 Td (2.018) Tj ET
+BT /F1 12.5 Tf 0.090 0.130 0.110 rg 620.0 229.0 Td (2.015) Tj ET
+BT /F1 12.5 Tf 0.090 0.130 0.110 rg 720.0 229.0 Td (2.015) Tj ET
+BT /F1 12.5 Tf 0.090 0.130 0.110 rg 820.0 229.0 Td (99,85%) Tj ET
+0.880 0.940 0.900 rg
+0.840 0.880 0.850 RG 1.00 w
+42.0 178.0 876.0 36.0 re B
+BT /F2 12.5 Tf 0.090 0.130 0.110 rg 55.0 191.0 Td (TOTAL \(dari 201.600\)) Tj ET
+BT /F2 12.5 Tf 0.090 0.130 0.110 rg 245.0 191.0 Td (Disimpan di raw, bersih di warehouse) Tj ET
+BT /F2 12.5 Tf 0.090 0.130 0.110 rg 520.0 191.0 Td (7.984) Tj ET
+BT /F2 12.5 Tf 0.090 0.130 0.110 rg 620.0 191.0 Td (7.981) Tj ET
+BT /F2 12.5 Tf 0.090 0.130 0.110 rg 720.0 191.0 Td (7.981) Tj ET
+BT /F2 12.5 Tf 0.090 0.130 0.110 rg 820.0 191.0 Td (99,96%) Tj ET
+0.150 0.390 0.920 rg
+42.0 149.0 6.0 6.0 re f
+BT /F1 12.5 Tf 0.090 0.130 0.110 rg 58.0 145.0 Td (Model gerak backfill kontinu menghasilkan 0 positif palsu gps_jump pada data bersih \(1.976 detected == 1.976 injected\).) Tj ET
+0.150 0.390 0.920 rg
+42.0 124.0 6.0 6.0 re f
+BT /F1 12.5 Tf 0.090 0.130 0.110 rg 58.0 120.0 Td (Selisih 3 pesan pada late_out_of_order terjadi di menit pembuka saat bus belum memiliki last_valid_time sebelumnya.) Tj ET
+0.150 0.390 0.920 rg
+42.0 99.0 6.0 6.0 re f
+BT /F1 12.5 Tf 0.090 0.130 0.110 rg 58.0 95.0 Td (Seluruh 193.619 pesan valid bersih dipakai untuk menurunkan event kedatangan/keberangkatan dan metrik rute.) Tj ET
+endstream
+endobj
+16 0 obj
+<< /Type /Page /Parent 4 0 R /MediaBox [0 0 960 540] /Resources << /Font << /F1 1 0 R /F2 2 0 R /F3 3 0 R >> >> /Contents 15 0 R >>
+endobj
+17 0 obj
+<< /Length 1888 >>
+stream
+0.960 0.970 0.960 rg
+0.0 0.0 960.0 540.0 re f
+0.090 0.220 0.170 rg
+0.0 458.0 960.0 82.0 re f
+0.150 0.390 0.920 rg
+0.0 454.0 960.0 4.0 re f
+BT /F2 24.0 Tf 1.000 1.000 1.000 rg 42.0 496.0 Td (6. Tiga Temuan Berbasis Data \(Periode 7 Hari\)) Tj ET
+BT /F1 12.0 Tf 0.800 0.880 0.840 rg 42.0 472.0 Td (Hasil query Star Schema atas 8.391 jadwal kunjungan halte) Tj ET
+BT /F1 10.0 Tf 0.400 0.460 0.420 rg 865.0 20.0 Td (PID-C-05 | 7/8) Tj ET
+1.000 1.000 1.000 rg
+0.820 0.860 0.830 RG 1.00 w
+42.0 295.0 876.0 130.0 re B
+BT /F2 13.5 Tf 0.090 0.130 0.110 rg 58.0 398.0 Td (Perbandingan On-Time Rate 7 Hari \(termasuk Missed Stops sebagai tidak tepat waktu\):) Tj ET
+BT /F2 13.0 Tf 0.150 0.390 0.920 rg 58.0 362.0 Td (MLG-01 \(Terbaik\)) Tj ET
+0.900 0.920 0.950 rg
+205.0 355.0 430.0 22.0 re f
+0.150 0.390 0.920 rg
+205.0 355.0 399.9 22.0 re f
+BT /F2 12.0 Tf 0.090 0.130 0.110 rg 650.0 361.0 Td (93,01% \(telat 109,9 dtk, 80 missed\)) Tj ET
+BT /F2 13.0 Tf 0.920 0.350 0.050 rg 58.0 320.0 Td (MLG-02 \(Terburuk\)) Tj ET
+0.950 0.910 0.890 rg
+205.0 313.0 430.0 22.0 re f
+0.920 0.350 0.050 rg
+205.0 313.0 255.0 22.0 re f
+BT /F2 12.0 Tf 0.090 0.130 0.110 rg 650.0 319.0 Td (59,30% \(telat 264,1 dtk, 298 missed\)) Tj ET
+0.150 0.390 0.920 rg
+42.0 259.0 6.0 6.0 re f
+BT /F1 12.5 Tf 0.090 0.130 0.110 rg 58.0 255.0 Td (Temuan 1 \(Koridor\): MLG-01 unggul jauh \(93,01% vs 59,30%\); jarak MLG-02 \(76 km / 180 mnt\) membuat slack sempit.) Tj ET
+0.150 0.390 0.920 rg
+42.0 217.0 6.0 6.0 re f
+BT /F1 12.5 Tf 0.090 0.130 0.110 rg 58.0 213.0 Td (Temuan 2 \(Titik Balik\): Keterlambatan memuncak di tengah siklus -- Madyopuro \(44,85% on-time, 322,7 dtk\) & Ken Arok \(78 missed\).) Tj ET
+0.150 0.390 0.920 rg
+42.0 175.0 6.0 6.0 re f
+BT /F1 12.5 Tf 0.090 0.130 0.110 rg 58.0 171.0 Td (Temuan 3 \(Penumpang & DQ\): Volume imbang \(17.251 vs 17.113 naik; okupansi ~16/40\); DQ mencegah 1.976 alert deviasi palsu.) Tj ET
+endstream
+endobj
+18 0 obj
+<< /Type /Page /Parent 4 0 R /MediaBox [0 0 960 540] /Resources << /Font << /F1 1 0 R /F2 2 0 R /F3 3 0 R >> >> /Contents 17 0 R >>
+endobj
+19 0 obj
+<< /Length 2336 >>
+stream
+0.960 0.970 0.960 rg
+0.0 0.0 960.0 540.0 re f
+0.090 0.220 0.170 rg
+0.0 458.0 960.0 82.0 re f
+0.150 0.390 0.920 rg
+0.0 454.0 960.0 4.0 re f
+BT /F2 24.0 Tf 1.000 1.000 1.000 rg 42.0 496.0 Td (7. Verifikasi Otomatis & Alur Demo Langsung) Tj ET
+BT /F1 12.0 Tf 0.800 0.880 0.840 rg 42.0 472.0 Td (Siap direproduksi dengan satu perintah docker compose up --build) Tj ET
+BT /F1 10.0 Tf 0.400 0.460 0.420 rg 865.0 20.0 Td (PID-C-05 | 8/8) Tj ET
+1.000 1.000 1.000 rg
+0.040 0.470 0.340 RG 1.50 w
+42.0 255.0 420.0 170.0 re B
+BT /F2 15.0 Tf 0.090 0.130 0.110 rg 58.0 398.0 Td (Suite Pengujian Otomatis \(100% Lulus\)) Tj ET
+0.150 0.390 0.920 rg
+58.0 372.0 6.0 6.0 re f
+BT /F1 13.0 Tf 0.090 0.130 0.110 rg 74.0 368.0 Td (34 Unit Tests \(simulator, signature, DQ, KPI\)) Tj ET
+0.150 0.390 0.920 rg
+58.0 346.0 6.0 6.0 re f
+BT /F1 13.0 Tf 0.090 0.130 0.110 rg 74.0 342.0 Td (Termasuk uji realisme backfill \(0 false jump\)) Tj ET
+0.150 0.390 0.920 rg
+58.0 320.0 6.0 6.0 re f
+BT /F1 13.0 Tf 0.090 0.130 0.110 rg 74.0 316.0 Td (Termasuk uji skip & retry transien Airflow) Tj ET
+0.150 0.390 0.920 rg
+58.0 294.0 6.0 6.0 re f
+BT /F1 13.0 Tf 0.090 0.130 0.110 rg 74.0 290.0 Td (3 Acceptance Tests Compose \(test_live_pipeline\)) Tj ET
+1.000 1.000 1.000 rg
+0.150 0.390 0.920 RG 1.50 w
+498.0 255.0 420.0 170.0 re B
+BT /F2 15.0 Tf 0.090 0.130 0.110 rg 514.0 398.0 Td (Alur Demo <= 5 Menit) Tj ET
+0.150 0.390 0.920 rg
+514.0 372.0 6.0 6.0 re f
+BT /F1 13.0 Tf 0.090 0.130 0.110 rg 530.0 368.0 Td (1. docker compose up --build \(10 kontainer\)) Tj ET
+0.150 0.390 0.920 rg
+514.0 346.0 6.0 6.0 re f
+BT /F1 13.0 Tf 0.090 0.130 0.110 rg 530.0 342.0 Td (2. Peta Live :5000 \(20 bus, halte, koridor\)) Tj ET
+0.150 0.390 0.920 rg
+514.0 320.0 6.0 6.0 re f
+BT /F1 13.0 Tf 0.090 0.130 0.110 rg 530.0 316.0 Td (3. KPI 1/15m, feed signature & panel DQ) Tj ET
+0.150 0.390 0.920 rg
+514.0 294.0 6.0 6.0 re f
+BT /F1 13.0 Tf 0.090 0.130 0.110 rg 530.0 290.0 Td (4. Airflow :8080 & perbandingan rute 7 hari) Tj ET
+0.090 0.220 0.170 rg
+42.0 95.0 876.0 125.0 re f
+BT /F2 14.0 Tf 0.650 0.850 0.750 rg 58.0 185.0 Td (Perintah Menjalankan Sistem:) Tj ET
+BT /F3 16.0 Tf 1.000 1.000 1.000 rg 58.0 152.0 Td ($ docker compose up --build) Tj ET
+BT /F1 13.0 Tf 0.880 0.930 0.900 rg 58.0 120.0 Td (Dashboard: http://127.0.0.1:5000   |   Airflow UI: http://127.0.0.1:8080 \(admin / admin\)) Tj ET
+endstream
+endobj
+20 0 obj
+<< /Type /Page /Parent 4 0 R /MediaBox [0 0 960 540] /Resources << /Font << /F1 1 0 R /F2 2 0 R /F3 3 0 R >> >> /Contents 19 0 R >>
+endobj
+21 0 obj
+<< /Type /Catalog /Pages 4 0 R >>
+endobj
+xref
+0 22
+0000000000 65535 f 
+0000000015 00000 n 
+0000000112 00000 n 
+0000000214 00000 n 
+0000000309 00000 n 
+0000000414 00000 n 
+0000001684 00000 n 
+0000001830 00000 n 
+0000004505 00000 n 
+0000004651 00000 n 
+0000008617 00000 n 
+0000008764 00000 n 
+0000010846 00000 n 
+0000010994 00000 n 
+0000014027 00000 n 
+0000014175 00000 n 
+0000018325 00000 n 
+0000018473 00000 n 
+0000020414 00000 n 
+0000020562 00000 n 
+0000022951 00000 n 
+0000023099 00000 n 
+trailer
+<< /Size 22 /Root 21 0 R >>
+startxref
+23149
+%%EOF

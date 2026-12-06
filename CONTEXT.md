@@ -4,11 +4,11 @@ This context defines the domain language for the PID-C-05 city-bus telemetry pro
 
 ## Language
 
-**Bus**: A simulated city vehicle assigned to one of the project's four routes.
+**Bus**: A simulated city vehicle assigned to one of the project's two routes.
 
 **Passenger capacity**: The simulation limit of 40 passengers aboard one bus; occupancy is the number currently onboard.
 
-**Route**: An ordered corridor of stops that a bus follows in the Malang simulation.
+**Route**: One of the project's ordered stop corridors followed by a bus in the Malang simulation.
 
 **Route corridor**: The geographic path a bus is expected to follow between and through its route's stops.
 

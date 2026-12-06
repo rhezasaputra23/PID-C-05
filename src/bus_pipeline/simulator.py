@@ -1,409 +1,498 @@
-"""Publish deterministic, route-following telemetry for the Malang bus fleet."""
+"""Publish live fleet telemetry or a deterministic clean smoke message."""
 
 from __future__ import annotations
 
+import copy
 import json
+import math
 import os
 import random
-import signal
 import time
-from bisect import bisect_left
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
-from threading import Event
-from typing import Any
-from uuid import UUID, uuid4, uuid5
 
 import paho.mqtt.client as mqtt
-from pymongo import MongoClient
+
+if __package__:
+    from .data_quality import DIRTY_TYPES, DISPOSITIONS
+else:
+    from data_quality import DIRTY_TYPES, DISPOSITIONS
 
 
-ROOT = Path(__file__).resolve().parents[1]
-ROUTES_DIR = Path(os.getenv("ROUTES_DIR", ROOT / "data" / "routes"))
-STOP = Event()
+BUS_COUNT = 20
+MALANG_TIMEZONE = timezone(timedelta(hours=7))
 
 
-def _load_json(name: str) -> dict[str, Any]:
-    with (ROUTES_DIR / name).open(encoding="utf-8") as file:
-        return json.load(file)
+@dataclass(frozen=True)
+class RouteGeometry:
+    points: tuple[tuple[float, float], ...]
+    cycle_duration_seconds: int
 
 
-def load_fleet() -> list[dict[str, Any]]:
-    schedules = _load_json("schedules.json")["schedules"]
-    route_paths = {
-        item["route_id"]: item for item in _load_json("route_paths.json")["route_paths"]
+@dataclass(frozen=True)
+class BusSchedule:
+    bus_id: str
+    route_id: str
+    first_departure_seconds: int
+    service_end_seconds: int
+    repeat_interval_seconds: int
+
+
+@dataclass(frozen=True)
+class DirtyDataConfig:
+    """Configuration for deterministic dirty-data injection."""
+
+    seed: int = 42
+    rate_per_type: float = 0.0
+
+    def __post_init__(self) -> None:
+        if not 0.0 <= self.rate_per_type <= 0.25:
+            raise ValueError("rate_per_type must be between 0.0 and 0.25")
+
+
+class DirtyDataInjector:
+    """Injects reproducible dirty telemetry and tracks per-type counts."""
+
+    def __init__(self, config: DirtyDataConfig) -> None:
+        self.config = config
+        self._rng = random.Random(config.seed)
+        self._injected_counts: dict[str, int] = {
+            dirty_type: 0 for dirty_type in DIRTY_TYPES
+        }
+        self._last_clean_by_bus: dict[str, dict[str, object]] = {}
+
+    @property
+    def injected_counts(self) -> dict[str, int]:
+        return dict(self._injected_counts)
+
+    def apply(
+        self, messages: list[dict[str, object]], tick: int
+    ) -> tuple[list[dict[str, object]], dict[str, int]]:
+        delta_counts = {dirty_type: 0 for dirty_type in DIRTY_TYPES}
+        rate = self.config.rate_per_type
+        if rate <= 0.0:
+            return messages, delta_counts
+
+        output: list[dict[str, object]] = []
+        for message in messages:
+            bus_id = str(message["vehicle_id"])
+            roll = self._rng.random()
+            if roll < rate:
+                mutated = copy.deepcopy(message)
+                data = mutated["data"]
+                assert isinstance(data, dict)
+                if tick % 2 == 0:
+                    data["lat"] = None
+                    data["lon"] = None
+                else:
+                    data["lat"] = 0.0
+                    data["lon"] = 0.0
+                output.append(mutated)
+                self._injected_counts["missing_coordinates"] += 1
+                delta_counts["missing_coordinates"] += 1
+            elif roll < 2 * rate:
+                mutated = copy.deepcopy(message)
+                data = mutated["data"]
+                assert isinstance(data, dict)
+                data["lat"] = float(data["lat"]) + 0.05
+                output.append(mutated)
+                self._injected_counts["gps_jump"] += 1
+                delta_counts["gps_jump"] += 1
+            elif roll < 3 * rate and bus_id in self._last_clean_by_bus:
+                duplicate = copy.deepcopy(self._last_clean_by_bus[bus_id])
+                output.append(duplicate)
+                self._injected_counts["duplicate"] += 1
+                delta_counts["duplicate"] += 1
+            elif roll < 4 * rate:
+                mutated = copy.deepcopy(message)
+                event_time = datetime.fromisoformat(str(mutated["timestamp"]))
+                mutated["timestamp"] = (
+                    event_time - timedelta(seconds=180)
+                ).isoformat()
+                mutated["message_id"] = f"{mutated['message_id']}-late"
+                output.append(mutated)
+                self._injected_counts["late_out_of_order"] += 1
+                delta_counts["late_out_of_order"] += 1
+            else:
+                self._last_clean_by_bus[bus_id] = copy.deepcopy(message)
+                output.append(message)
+
+        return output, delta_counts
+
+
+def sample_message() -> dict[str, object]:
+    return {
+        "message_id": "smoke-bus-001",
+        "device_id": "GPS-001",
+        "device_type": "telematics",
+        "vehicle_id": "BUS-001",
+        "route_id": "MLG-01",
+        "timestamp": datetime(2026, 11, 27, 8, 0, tzinfo=timezone.utc).isoformat(),
+        "data": {
+            "lat": -8.02645,
+            "lon": 112.644268,
+            "speed_kmh": 24.0,
+            "heading": 90.0,
+            "passengers_in": 3,
+            "passengers_out": 0,
+            "occupancy": 3,
+        },
     }
-    fleet = []
-    for schedule in schedules:
-        paths = route_paths[schedule["route_id"]]
-        outbound = paths["outbound"]["geometry"]["coordinates"]
-        returning = paths["return"]["geometry"]["coordinates"]
-        coordinates = (
-            outbound + returning[1:]
+
+
+def connect(client: mqtt.Client, host: str, port: int) -> None:
+    deadline = time.monotonic() + 120
+    while time.monotonic() < deadline:
+        try:
+            client.connect(host, port, keepalive=30)
+            return
+        except OSError:
+            time.sleep(1)
+    raise TimeoutError(f"Could not connect to MQTT broker at {host}:{port}")
+
+
+def position_on_corridor(
+    route: RouteGeometry, elapsed_seconds: int
+) -> tuple[float, float, float, float]:
+    segments = []
+    for start, end in zip(route.points, route.points[1:]):
+        segment_distance = distance_meters(start, end)
+        if segment_distance > 0:
+            segments.append((start, end, segment_distance))
+
+    route_distance = sum(segment[2] for segment in segments)
+    if route_distance == 0:
+        raise ValueError("A route geometry must have a non-zero length")
+
+    target_distance = (
+        elapsed_seconds % route.cycle_duration_seconds
+    ) * route_distance / route.cycle_duration_seconds
+    distance_before_segment = 0.0
+    for start, end, segment_distance in segments:
+        if target_distance <= distance_before_segment + segment_distance:
+            fraction = (
+                target_distance - distance_before_segment
+            ) / segment_distance
+            break
+        distance_before_segment += segment_distance
+    else:
+        start, end, segment_distance = segments[-1]
+        fraction = 1.0
+
+    latitude = start[0] + (end[0] - start[0]) * fraction
+    longitude = start[1] + (end[1] - start[1]) * fraction
+    heading = math.degrees(
+        math.atan2(
+            (end[1] - start[1]) * math.cos(math.radians(latitude)),
+            end[0] - start[0],
         )
-        cumulative_distances = [0.0]
-        for start, end in zip(coordinates, coordinates[1:]):
-            cumulative_distances.append(
-                cumulative_distances[-1]
-                + _distance_m(start[1], start[0], end[1], end[0])
+    ) % 360
+    speed_kmh = route_distance * 3.6 / route.cycle_duration_seconds
+    return latitude, longitude, heading, speed_kmh
+
+
+def distance_meters(
+    first: tuple[float, float], second: tuple[float, float]
+) -> float:
+    latitude_delta = math.radians(second[0] - first[0])
+    longitude_delta = math.radians(second[1] - first[1])
+    first_latitude = math.radians(first[0])
+    second_latitude = math.radians(second[0])
+    haversine = (
+        math.sin(latitude_delta / 2) ** 2
+        + math.cos(first_latitude)
+        * math.cos(second_latitude)
+        * math.sin(longitude_delta / 2) ** 2
+    )
+    return 2 * 6_371_000 * math.atan2(
+        math.sqrt(haversine), math.sqrt(1 - haversine)
+    )
+
+
+def load_fleet() -> tuple[dict[str, RouteGeometry], tuple[BusSchedule, ...]]:
+    import mysql.connector as mysql
+
+    connection = mysql.connect(
+        host=os.getenv("MYSQL_HOST", "localhost"),
+        port=int(os.getenv("MYSQL_PORT", "3306")),
+        user=os.getenv("MYSQL_USER", "pid"),
+        password=os.getenv("MYSQL_PASSWORD", "change-me"),
+        database=os.getenv("MYSQL_DATABASE", "pid"),
+        connection_timeout=10,
+    )
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                """
+                SELECT routes.route_id, routes.road_geometry_json,
+                       routes.cycle_duration_minutes, bus_schedules.bus_id,
+                       TIME_TO_SEC(bus_schedules.first_departure_time),
+                       TIME_TO_SEC(bus_schedules.service_end_time),
+                       bus_schedules.repeat_interval_minutes,
+                       bus_schedules.terminal_dwell_minutes
+                FROM routes
+                LEFT JOIN bus_schedules
+                    ON bus_schedules.route_id = routes.route_id
+                ORDER BY routes.route_id, bus_schedules.bus_id
+                """
             )
-        fleet.append(
+            rows = cursor.fetchall()
+    finally:
+        connection.close()
+
+    routes: dict[str, RouteGeometry] = {}
+    schedules = []
+    for (
+        route_id,
+        geometry_json,
+        cycle_duration_minutes,
+        bus_id,
+        first_departure_seconds,
+        service_end_seconds,
+        repeat_interval_minutes,
+        terminal_dwell_minutes,
+    ) in rows:
+        if route_id not in routes:
+            points = tuple(
+                (float(latitude), float(longitude))
+                for longitude, latitude in json.loads(geometry_json)
+            )
+            if len(points) < 3 or distance_meters(points[0], points[-1]) > 50:
+                raise RuntimeError(
+                    f"MySQL route {route_id} must have a closed road geometry"
+                )
+            cycle_duration_seconds = int(cycle_duration_minutes) * 60
+            if cycle_duration_seconds <= 0:
+                raise RuntimeError(
+                    f"MySQL route {route_id} has an invalid cycle duration"
+                )
+            routes[route_id] = RouteGeometry(points, cycle_duration_seconds)
+
+        if bus_id is None:
+            raise RuntimeError(f"MySQL route {route_id} has no bus schedules")
+
+        repeat_interval_seconds = int(repeat_interval_minutes) * 60
+        minimum_interval = (
+            routes[route_id].cycle_duration_seconds
+            + int(terminal_dwell_minutes) * 60
+        )
+        if repeat_interval_seconds < minimum_interval:
+            raise RuntimeError(
+                f"Bus {bus_id} is scheduled before its route cycle can finish"
+            )
+        schedules.append(
+            BusSchedule(
+                bus_id=bus_id,
+                route_id=route_id,
+                first_departure_seconds=int(first_departure_seconds),
+                service_end_seconds=int(service_end_seconds),
+                repeat_interval_seconds=repeat_interval_seconds,
+            )
+        )
+
+    expected_routes = {"MLG-01", "MLG-02"}
+    expected_buses = {f"BUS-{number:03d}" for number in range(1, BUS_COUNT + 1)}
+    if set(routes) != expected_routes:
+        raise RuntimeError("MySQL must define the two Trans Jatim Malang routes")
+    if {schedule.bus_id for schedule in schedules} != expected_buses:
+        raise RuntimeError("MySQL schedules must cover BUS-001 through BUS-020")
+    if any(
+        sum(schedule.route_id == route_id for schedule in schedules) != 10
+        for route_id in expected_routes
+    ):
+        raise RuntimeError("Each MySQL route must schedule ten buses")
+
+    return routes, tuple(schedules)
+
+
+def scheduled_elapsed_seconds(
+    schedule: BusSchedule,
+    route: RouteGeometry,
+    timestamp: datetime,
+) -> int | None:
+    local_time = timestamp.astimezone(MALANG_TIMEZONE)
+    current_seconds = (
+        local_time.hour * 3600 + local_time.minute * 60 + local_time.second
+    )
+    first_departure = schedule.first_departure_seconds
+    service_end = schedule.service_end_seconds
+
+    if current_seconds < first_departure:
+        return None
+    if current_seconds <= service_end:
+        elapsed = (current_seconds - first_departure) % schedule.repeat_interval_seconds
+        return elapsed if elapsed < route.cycle_duration_seconds else None
+
+    last_departure = first_departure + (
+        (service_end - first_departure) // schedule.repeat_interval_seconds
+    ) * schedule.repeat_interval_seconds
+    elapsed = current_seconds - last_departure
+    return elapsed if 0 <= elapsed < route.cycle_duration_seconds else None
+
+
+def fleet_messages(
+    tick: int,
+    timestamp: datetime,
+    routes: dict[str, RouteGeometry],
+    schedules: tuple[BusSchedule, ...],
+    dirty_injector: DirtyDataInjector | None = None,
+) -> list[dict[str, object]]:
+    if len(schedules) != BUS_COUNT:
+        raise ValueError(f"Expected schedules for {BUS_COUNT} buses")
+
+    messages = []
+    for bus_number, schedule in enumerate(
+        sorted(schedules, key=lambda item: item.bus_id), start=1
+    ):
+        route = routes[schedule.route_id]
+        elapsed_seconds = scheduled_elapsed_seconds(schedule, route, timestamp)
+        if elapsed_seconds is None:
+            latitude, longitude = route.points[0]
+            heading = 0.0
+            speed_kmh = 0.0
+        else:
+            latitude, longitude, heading, speed_kmh = position_on_corridor(
+                route, elapsed_seconds
+            )
+        occupancy = (bus_number * 3) % 41
+        messages.append(
             {
-                **schedule,
-                "coordinates": coordinates,
-                "cumulative_distances": cumulative_distances,
-                "total_distance_m": cumulative_distances[-1],
-                "outbound_coordinates": outbound,
-                "return_coordinates": returning,
-                "outbound_distance_m": _path_distance(outbound),
-                "return_distance_m": _path_distance(returning),
-                "start_coordinate": outbound[0],
-                "end_coordinate": outbound[-1],
+                "message_id": (
+                    f"{schedule.bus_id}-{int(timestamp.timestamp() * 1_000_000)}-{tick}"
+                ),
+                "device_id": f"GPS-{bus_number:03d}",
+                "device_type": "telematics",
+                "vehicle_id": schedule.bus_id,
+                "route_id": schedule.route_id,
+                "timestamp": timestamp.isoformat(),
+                "data": {
+                    "lat": latitude,
+                    "lon": longitude,
+                    "speed_kmh": speed_kmh,
+                    "heading": heading,
+                    "passengers_in": 0,
+                    "passengers_out": 0,
+                    "occupancy": occupancy,
+                },
             }
         )
-    return fleet
+    if dirty_injector is not None:
+        messages, _ = dirty_injector.apply(messages, tick)
+    return messages
 
 
-def _interpolate_path(
-    coordinates: list[list[float]],
-    progress: float,
-    cumulative_distances: list[float] | None = None,
-) -> tuple[float, float]:
-    """Interpolate one [longitude, latitude] point along a route geometry."""
-    if len(coordinates) < 2:
-        raise ValueError("A route path needs at least two coordinates")
-    distances = cumulative_distances
-    if distances is None:
-        distances = [0.0]
-        for start, end in zip(coordinates, coordinates[1:]):
-            distances.append(
-                distances[-1]
-                + _distance_m(start[1], start[0], end[1], end[0])
-            )
-    target = (progress % 1.0) * distances[-1]
-    index = min(bisect_left(distances, target), len(distances) - 2)
-    length = distances[index + 1] - distances[index]
-    fraction = 0.0 if length == 0 else (target - distances[index]) / length
-    start, end = coordinates[index], coordinates[index + 1]
-    longitude = start[0] + (end[0] - start[0]) * fraction
-    latitude = start[1] + (end[1] - start[1]) * fraction
-    return latitude, longitude
-
-
-def _distance_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
-    from math import asin, cos, radians, sin, sqrt
-
-    phi1, phi2 = radians(lat1), radians(lat2)
-    d_phi, d_lambda = radians(lat2 - lat1), radians(lon2 - lon1)
-    value = sin(d_phi / 2) ** 2 + cos(phi1) * cos(phi2) * sin(d_lambda / 2) ** 2
-    return 12_742_000 * asin(sqrt(value))
-
-
-def _path_distance(coordinates: list[list[float]]) -> float:
-    return sum(
-        _distance_m(start[1], start[0], end[1], end[0])
-        for start, end in zip(coordinates, coordinates[1:])
-    )
-
-
-def _scheduled_position(
-    bus: dict[str, Any], timestamp: datetime, cycle_seconds: float, dwell_seconds: float
-) -> dict[str, Any]:
-    malang_timezone = timezone(timedelta(hours=7))
-    local_time = timestamp.astimezone(malang_timezone)
-    departure_clock = datetime.strptime(bus["initial_departure_time"], "%H:%M").time()
-    departure = datetime.combine(local_time.date(), departure_clock, tzinfo=malang_timezone)
-    elapsed = max(0.0, (local_time - departure).total_seconds())
-    cycle_index = int(elapsed // cycle_seconds)
-    cycle_start = departure + timedelta(seconds=cycle_index * cycle_seconds)
-    phase = elapsed % cycle_seconds
-
-    travel_seconds = max(cycle_seconds - 2 * dwell_seconds, 1.0)
-    outbound_seconds = travel_seconds * bus["outbound_distance_m"] / bus["total_distance_m"]
-    return_seconds = travel_seconds - outbound_seconds
-    outbound_arrival = cycle_start + timedelta(seconds=outbound_seconds)
-    return_arrival = cycle_start + timedelta(
-        seconds=outbound_seconds + dwell_seconds + return_seconds
-    )
-
-    if phase < outbound_seconds:
-        latitude, longitude = _interpolate_path(
-            bus["outbound_coordinates"], phase / outbound_seconds
+def publish_messages(
+    client: mqtt.Client, messages: list[dict[str, object]], retain: bool
+) -> None:
+    pending = []
+    for message in messages:
+        topic = f"buses/{message['vehicle_id']}/telemetry"
+        result = client.publish(
+            topic,
+            json.dumps(message, separators=(",", ":")),
+            qos=1,
+            retain=retain,
         )
-        speed_kmh = bus["outbound_distance_m"] / outbound_seconds * 3.6
-        target_terminal_id = bus["end_terminal_id"]
-        scheduled_arrival = outbound_arrival
-    elif phase < outbound_seconds + dwell_seconds:
-        endpoint = bus["end_coordinate"]
-        latitude, longitude = endpoint[1], endpoint[0]
-        speed_kmh = 0.0
-        target_terminal_id = bus["end_terminal_id"]
-        scheduled_arrival = outbound_arrival
-    elif phase < outbound_seconds + dwell_seconds + return_seconds:
-        return_phase = phase - outbound_seconds - dwell_seconds
-        latitude, longitude = _interpolate_path(
-            bus["return_coordinates"], return_phase / return_seconds
-        )
-        speed_kmh = bus["return_distance_m"] / return_seconds * 3.6
-        target_terminal_id = bus["start_terminal_id"]
-        scheduled_arrival = return_arrival
-    else:
-        endpoint = bus["start_coordinate"]
-        latitude, longitude = endpoint[1], endpoint[0]
-        speed_kmh = 0.0
-        target_terminal_id = bus["start_terminal_id"]
-        scheduled_arrival = return_arrival
+        if result.rc != mqtt.MQTT_ERR_SUCCESS:
+            raise RuntimeError(f"MQTT publish failed with result {result.rc}")
+        pending.append(result)
 
-    scheduled_visits = []
-    for index in (cycle_index - 1, cycle_index):
-        if index < 0:
-            continue
-        prior_cycle = departure + timedelta(seconds=index * cycle_seconds)
-        outbound_at = prior_cycle + timedelta(seconds=outbound_seconds)
-        return_at = prior_cycle + timedelta(
-            seconds=outbound_seconds + dwell_seconds + return_seconds
-        )
-        for terminal_id, arrival_at, direction in (
-            (bus["end_terminal_id"], outbound_at, "outbound"),
-            (bus["start_terminal_id"], return_at, "return"),
-        ):
-            scheduled_visits.append(
-                {
-                    "visit_id": f"{bus['bus_id']}:{prior_cycle.date().isoformat()}:{index}:{terminal_id}",
-                    "terminal_id": terminal_id,
-                    "scheduled_arrival_at": arrival_at.astimezone(timezone.utc).isoformat(),
-                    "direction": direction,
-                }
-            )
-
-    return {
-        "latitude": latitude,
-        "longitude": longitude,
-        "speed_kmh": round(speed_kmh, 2),
-        "target_terminal_id": target_terminal_id,
-        "trip_id": f"{bus['bus_id']}:{cycle_start.date().isoformat()}:{cycle_index}",
-        "scheduled_arrival_at": scheduled_arrival.astimezone(timezone.utc).isoformat(),
-        "scheduled_visits": scheduled_visits,
-    }
+    for result in pending:
+        result.wait_for_publish(timeout=15)
 
 
-def _probability(name: str) -> float:
-    value = float(os.getenv(name, "0.01"))
-    if not 0 <= value <= 1:
-        raise ValueError(f"{name} must be between 0 and 1")
-    return value
+def record_injected_counts(counts: dict[str, int]) -> bool:
+    if not any(counts.values()):
+        return True
+    import psycopg
+
+    try:
+        with psycopg.connect(
+            host=os.getenv("POSTGRES_HOST", "localhost"),
+            port=int(os.getenv("POSTGRES_PORT", "5432")),
+            dbname=os.getenv("POSTGRES_DB", "pid"),
+            user=os.getenv("POSTGRES_USER", "pid"),
+            password=os.getenv("POSTGRES_PASSWORD", "change-me"),
+            connect_timeout=3,
+        ) as connection:
+            with connection.cursor() as cursor:
+                for dirty_type, count in counts.items():
+                    if count <= 0:
+                        continue
+                    cursor.execute(
+                        """
+                        INSERT INTO data_quality_counts (
+                            dirty_type, disposition, injected_count, updated_at
+                        ) VALUES (%s, %s, %s, NOW())
+                        ON CONFLICT (dirty_type) DO UPDATE SET
+                            injected_count = data_quality_counts.injected_count
+                                + EXCLUDED.injected_count,
+                            updated_at = NOW()
+                        """,
+                        (dirty_type, DISPOSITIONS[dirty_type], count),
+                    )
+            connection.commit()
+        return True
+    except psycopg.Error:
+        return False
 
 
 def main() -> None:
-    mode = os.getenv("SIMULATOR_MODE", "realtime").lower()
-    if mode not in {"realtime", "backfill"}:
-        raise ValueError("SIMULATOR_MODE must be realtime or backfill")
-    is_backfill = mode == "backfill"
-    randomizer = random.Random(int(os.getenv("SIMULATOR_SEED", "505")))
-    fleet = load_fleet()
-    if len(fleet) != 20:
-        raise RuntimeError(f"Expected 20 scheduled buses, found {len(fleet)}")
-
-    broker = os.getenv("MQTT_HOST", "mqtt")
+    host = os.getenv("MQTT_HOST", "localhost")
     port = int(os.getenv("MQTT_PORT", "1883"))
-    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="pidc05-simulator")
-    deadline = time.monotonic() + 120
-    while True:
-        try:
-            client.connect(broker, port, keepalive=60)
-            break
-        except OSError:
-            if time.monotonic() >= deadline:
-                raise TimeoutError(f"MQTT broker unavailable at {broker}:{port}")
-            time.sleep(1)
+    mode = os.getenv("SIMULATOR_MODE", "once")
+    if mode not in ("once", "live"):
+        raise ValueError(f"Unsupported SIMULATOR_MODE: {mode}")
+    routes, schedules = load_fleet() if mode == "live" else ({}, ())
+    dirty_rate = float(os.getenv("DIRTY_RATE", "0.0"))
+    dirty_seed = int(os.getenv("DIRTY_SEED", "42"))
+    dirty_injector = (
+        DirtyDataInjector(DirtyDataConfig(seed=dirty_seed, rate_per_type=dirty_rate))
+        if dirty_rate > 0.0
+        else None
+    )
+    pending_injected = {dirty_type: 0 for dirty_type in DIRTY_TYPES}
+    client = mqtt.Client(
+        mqtt.CallbackAPIVersion.VERSION2,
+        client_id="pid-c05-bus-simulator",
+    )
+    connect(client, host, port)
     client.loop_start()
-
-    mongo = MongoClient(os.environ["MONGO_URI"], serverSelectionTimeoutMS=10_000)
-    database = mongo[os.getenv("MONGO_DATABASE", "pid")]
-    manifests = database[os.getenv("MONGO_MANIFEST_COLLECTION", "data_quality_manifests")]
-    backfill_end = datetime.now(timezone.utc).replace(
-        hour=0, minute=0, second=0, microsecond=0
-    )
-    backfill_days = int(os.getenv("SIMULATOR_BACKFILL_DAYS", "7"))
-    if backfill_days < 1:
-        raise ValueError("SIMULATOR_BACKFILL_DAYS must be at least 1")
-    backfill_start = backfill_end - timedelta(days=backfill_days)
-    manifest_start = (
-        backfill_start
-        if is_backfill
-        else datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
-    )
-    manifest_end = manifest_start + timedelta(days=1)
-    existing_manifest = None if is_backfill else manifests.find_one(
-        {"window_start": manifest_start, "window_end": manifest_end}
-    )
-    base_run_uuid = uuid4()
-    run_id = (
-        str(uuid5(base_run_uuid, manifest_start.date().isoformat()))
-        if is_backfill
-        else str(existing_manifest.get("run_id") if existing_manifest else uuid4())
-    )
-    injected = {
-        "missing_coordinates": 0,
-        "gps_jump": 0,
-        "duplicate": 0,
-        "late_or_out_of_order": 0,
-    }
-    if existing_manifest and isinstance(existing_manifest.get("injected_counts"), dict):
-        for key in injected:
-            injected[key] = int(existing_manifest["injected_counts"].get(key, 0))
-    ticks = (
-        0
-        if is_backfill
-        else int(existing_manifest.get("last_tick", -1)) + 1
-        if existing_manifest
-        else 0
-    )
-    rates = {
-        "missing_coordinates": _probability("INJECT_MISSING_RATE"),
-        "gps_jump": _probability("INJECT_GPS_JUMP_RATE"),
-        "duplicate": _probability("INJECT_DUPLICATE_RATE"),
-        "late_or_out_of_order": _probability("INJECT_LATE_RATE"),
-    }
-    tick_seconds = float(
-        os.getenv(
-            "BACKFILL_TICK_SECONDS" if is_backfill else "SIMULATOR_INTERVAL_SECONDS",
-            "0.1" if is_backfill else "1",
-        )
-    )
-    if tick_seconds < 0:
-        raise ValueError("Simulator interval must be nonnegative")
-    tick_limit = backfill_days * 24 * 60 if is_backfill else None
-    occupancies = {bus["bus_id"]: randomizer.randint(0, 40) for bus in fleet}
-    at_terminal = {bus["bus_id"]: False for bus in fleet}
-    cycle_seconds = float(os.getenv("SIMULATOR_ROUTE_PERIOD_SECONDS", "3600"))
-    dwell_seconds = float(os.getenv("SIMULATOR_TERMINAL_DWELL_SECONDS", "600"))
-    if cycle_seconds <= 2 * dwell_seconds:
-        raise ValueError("Route cycle must be longer than both terminal dwell periods")
-
-    def request_stop(*_: object) -> None:
-        STOP.set()
-
-    signal.signal(signal.SIGTERM, request_stop)
-    signal.signal(signal.SIGINT, request_stop)
     try:
-        while not STOP.is_set() and (tick_limit is None or ticks < tick_limit):
-            timestamp = (
-                backfill_start + timedelta(minutes=ticks)
-                if is_backfill
-                else datetime.now(timezone.utc)
-            )
-            if is_backfill:
-                timestamp += timedelta(hours=5)
-            current_manifest_start = timestamp.replace(
-                hour=0, minute=0, second=0, microsecond=0
-            )
-            if current_manifest_start != manifest_start:
-                manifest_start = current_manifest_start
-                manifest_end = manifest_start + timedelta(days=1)
-                injected = {key: 0 for key in injected}
-                if is_backfill:
-                    run_id = str(uuid5(base_run_uuid, manifest_start.date().isoformat()))
-                else:
-                    existing_manifest = manifests.find_one(
-                        {"window_start": manifest_start, "window_end": manifest_end}
-                    )
-                    run_id = str(
-                        existing_manifest.get("run_id") if existing_manifest else uuid4()
-                    )
-                    if existing_manifest:
-                        for key in injected:
-                            injected[key] = int(
-                                existing_manifest.get("injected_counts", {}).get(key, 0)
-                            )
-            for bus in fleet:
-                schedule_state = _scheduled_position(
-                    bus, timestamp, cycle_seconds, dwell_seconds
-                )
-                latitude = schedule_state["latitude"]
-                longitude = schedule_state["longitude"]
-                start = bus["start_coordinate"]
-                end = bus["end_coordinate"]
-                at_terminal_now = min(
-                    _distance_m(latitude, longitude, start[1], start[0]),
-                    _distance_m(latitude, longitude, end[1], end[0]),
-                ) <= 50
-                message_id = f"{run_id}:{bus['bus_id']}:{ticks}"
-                flags: list[str] = []
-                if randomizer.random() < rates["missing_coordinates"]:
-                    latitude = longitude = None
-                    flags.append("missing_coordinates")
-                if ticks > 0 and randomizer.random() < rates["gps_jump"]:
-                    latitude = min(90.0, latitude + 0.02)
-                    flags.append("gps_jump")
-                event_time = timestamp
-                safely_late = not is_backfill and (timestamp.hour != 0 or timestamp.minute > 5)
-                if safely_late and ticks > 0 and randomizer.random() < rates["late_or_out_of_order"]:
-                    event_time -= timedelta(minutes=5)
-                    flags.append("late_or_out_of_order")
+        if mode == "once":
+            publish_messages(client, [sample_message()], retain=True)
+            return
 
-                passengers_in = passengers_out = 0
-                if at_terminal_now and not at_terminal[bus["bus_id"]]:
-                    current = occupancies[bus["bus_id"]]
-                    passengers_out = randomizer.randint(0, min(4, current))
-                    passengers_in = randomizer.randint(0, min(4, 40 - current + passengers_out))
-                    occupancies[bus["bus_id"]] = current - passengers_out + passengers_in
-                at_terminal[bus["bus_id"]] = at_terminal_now
-                payload = {
-                    "message_id": message_id,
-                    "run_id": run_id,
-                    "bus_id": bus["bus_id"],
-                    "device_id": f"GPS-{bus['bus_id']}",
-                    "route_id": bus["route_id"],
-                    "trip_id": schedule_state["trip_id"],
-                    "target_terminal_id": schedule_state["target_terminal_id"],
-                    "scheduled_arrival_at": schedule_state["scheduled_arrival_at"],
-                    "scheduled_visits": schedule_state["scheduled_visits"],
-                    "timestamp": event_time.isoformat(),
-                    "data": {
-                        "lat": latitude,
-                        "lon": longitude,
-                        "speed_kmh": schedule_state["speed_kmh"],
-                        "heading": 90.0,
-                        "passengers_in": passengers_in,
-                        "passengers_out": passengers_out,
-                        "occupancy": occupancies[bus["bus_id"]],
-                    },
-                    "quality_flags": flags,
-                }
-                for flag in flags:
-                    injected[flag] += 1
-                client.publish(
-                    f"buses/{bus['bus_id']}/telemetry",
-                    json.dumps(payload, separators=(",", ":")),
-                    qos=1,
-                ).wait_for_publish(timeout=5)
-                if randomizer.random() < rates["duplicate"]:
-                    injected["duplicate"] += 1
-                    client.publish(
-                        f"buses/{bus['bus_id']}/telemetry",
-                        json.dumps(payload, separators=(",", ":")),
-                        qos=1,
-                    ).wait_for_publish(timeout=5)
-
-            manifests.update_one(
-                {"window_start": manifest_start, "window_end": manifest_end},
-                {"$set": {
-                    "run_id": run_id,
-                    "window_start": manifest_start,
-                    "window_end": manifest_end,
-                    "injected_counts": injected,
-                    "last_tick": ticks,
-                    "updated_at": datetime.now(timezone.utc),
-                }},
-                upsert=True,
+        tick = 0
+        next_tick = time.monotonic()
+        while True:
+            messages = fleet_messages(
+                tick,
+                datetime.now(timezone.utc),
+                routes,
+                schedules,
             )
-            ticks += 1
-            STOP.wait(tick_seconds)
+            if dirty_injector is not None:
+                messages, delta = dirty_injector.apply(messages, tick)
+                for dirty_type, count in delta.items():
+                    pending_injected[dirty_type] += count
+                if any(pending_injected.values()) and record_injected_counts(
+                    pending_injected
+                ):
+                    pending_injected = {
+                        dirty_type: 0 for dirty_type in DIRTY_TYPES
+                    }
+            publish_messages(
+                client,
+                messages,
+                retain=False,
+            )
+            tick += 1
+            next_tick += 1
+            time.sleep(max(0, next_tick - time.monotonic()))
     finally:
         client.loop_stop()
         client.disconnect()
-        mongo.close()
 
 
 if __name__ == "__main__":
