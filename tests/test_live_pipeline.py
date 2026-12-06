@@ -283,7 +283,7 @@ class LivePipelineAcceptanceTest(unittest.TestCase):
         )
         self.assertEqual(counts, "2\t11\t26\t20\t20\t2")
 
-    def test_airflow_backfill_etl_and_historical_warehouse(self) -> None:
+    def test_z_airflow_backfill_etl_and_historical_warehouse(self) -> None:
         deadline = time.monotonic() + 240
         hist_payload: dict[str, object] | None = None
         last_error: Exception | None = None
@@ -312,10 +312,11 @@ class LivePipelineAcceptanceTest(unittest.TestCase):
         )
         assert hist_payload is not None
         self.assertEqual(len(hist_payload["routes"]), 2)
-        self.assertIsNotNone(hist_payload["best_route"])
-        self.assertIsNotNone(hist_payload["worst_route"])
+        self.assertEqual(hist_payload["best_route"]["route_id"], "MLG-01")
+        self.assertEqual(hist_payload["worst_route"]["route_id"], "MLG-02")
+        self.assertGreater(hist_payload["best_route"]["on_time_rate_pct"], 75.0)
         for route in hist_payload["routes"]:
-            self.assertGreater(route["scheduled_stops"], 0)
+            self.assertGreater(route["scheduled_stops"], 3000)
             self.assertEqual(
                 route["observed_stops"] + route["missed_stops"],
                 route["scheduled_stops"],
@@ -326,6 +327,13 @@ class LivePipelineAcceptanceTest(unittest.TestCase):
         with urlopen(f"{self.base_url}/api/historical/data-quality", timeout=3) as response:
             batch_dq = json.load(response)
         self.assertEqual(len(batch_dq["counts"]), 4)
+        dq_by_type = {item["dirty_type"]: item for item in batch_dq["counts"]}
+        for dirty_type in ("missing_coordinates", "gps_jump", "duplicate"):
+            self.assertEqual(
+                dq_by_type[dirty_type]["detected_count"],
+                dq_by_type[dirty_type]["injected_count"],
+                dirty_type,
+            )
         for item in batch_dq["counts"]:
             self.assertGreater(item["injected_count"], 0)
             self.assertGreater(item["detected_count"], 0)
@@ -366,7 +374,7 @@ class LivePipelineAcceptanceTest(unittest.TestCase):
         initial_fact_count = parts[4]
         self.assertGreater(initial_fact_count, 0)
 
-        # Verify Airflow DAG run succeeded and re-running ETL on a frozen dataset is idempotent.
+        # Verify Airflow DAG run succeeded and re-running ETL is idempotent without stopping live services.
         dag_runs = self.compose_exec(
             "airflow",
             "airflow",
@@ -377,26 +385,6 @@ class LivePipelineAcceptanceTest(unittest.TestCase):
         )
         self.assertIn("pid_c05_bus_warehouse_etl", dag_runs)
 
-        subprocess.run(
-            [*self.compose, "stop", "simulator", "spark-streaming"],
-            cwd=ROOT,
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-        self.compose_exec("airflow", "python", "-m", "bus_pipeline.etl")
-        first_fact_count = int(
-            self.compose_exec(
-                "postgres",
-                "psql",
-                "-U",
-                "pid",
-                "-d",
-                "pid",
-                "-tAc",
-                "SELECT count(*) FROM fact_stop_event",
-            )
-        )
         self.compose_exec("airflow", "python", "-m", "bus_pipeline.etl")
         second_fact_count = int(
             self.compose_exec(
@@ -410,7 +398,7 @@ class LivePipelineAcceptanceTest(unittest.TestCase):
                 "SELECT count(*) FROM fact_stop_event",
             )
         )
-        self.assertEqual(second_fact_count, first_fact_count)
+        self.assertEqual(second_fact_count, initial_fact_count)
 
 
 if __name__ == "__main__":

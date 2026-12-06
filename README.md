@@ -51,25 +51,30 @@ estimasi proporsional dari rute dan waktu tempuh rujukan. Data OpenStreetMap ©
 Seed baru memakai volume MySQL `mysql-routes-v2`; volume sebelumnya tidak
 dihapus. Schema signature PostgreSQL dibuat secara idempoten oleh layanan
 streaming dan dashboard agar tetap tersedia pada volume PostgreSQL yang telah
-dibuat sebelumnya. Backfill tujuh hari, ETL Pandas, star schema PostgreSQL, dan
-DAG Airflow berjalan otomatis saat `docker compose up --build` (Airflow UI:
-<http://127.0.0.1:8080>, kredensial dari `AIRFLOW_ADMIN_USER`/`AIRFLOW_ADMIN_PASSWORD`,
-default `admin`/`admin`); hasilnya tampil di bagian historis dashboard. Backfill
-dan ETL pertama memakan beberapa menit. Laporan akhir, slide, dan video belum
-disertakan.
-Ringkasan status, gap terhadap target, dan urutan pengerjaan berikutnya ada di
-[docs/implementation-status.md](docs/implementation-status.md).
+dibuat sebelumnya. Backfill tujuh hari (`201.600` pesan), ETL Pandas, star schema
+PostgreSQL, dan DAG Airflow (`pid_c05_bus_warehouse_etl`) berjalan otomatis saat
+`docker compose up --build`:
 
-Uji simulator tanpa Docker:
+- **Dashboard Live & Historis:** <http://127.0.0.1:5000>
+- **Airflow UI:** <http://127.0.0.1:8080> (kredensial dari `AIRFLOW_ADMIN_USER` /
+  `AIRFLOW_ADMIN_PASSWORD`, default `admin` / `admin`)
+- **Salin konfigurasi opsional:** `cp .env.example .env` (seluruh layanan juga
+  mempunyai nilai default yang siap jalan tanpa perubahan manual)
 
-```powershell
-python -m unittest discover -s tests -p "test_simulator.py" -v
-python -m unittest discover -s tests -p "test_signature.py" -v
+Jika sebelumnya volume MongoDB lokal sudah terisi versi backfill lama, jalankan
+`FORCE_BACKFILL=true docker compose up --build` satu kali untuk memperbarui data
+historis secara idempoten. Laporan teknis lengkap tersedia di [laporan.md](laporan.md),
+dan status detail ada di [docs/implementation-status.md](docs/implementation-status.md).
+
+Uji seluruh tes unit tanpa Docker:
+
+```bash
+python -m unittest tests/test_simulator.py tests/test_signature.py tests/test_dirty_data.py tests/test_kpi_and_missed_stop.py tests/test_backfill.py tests/test_warehouse.py tests/test_etl.py tests/test_airflow_dag.py tests/test_dashboard.py -v
 ```
 
-Uji penerimaan Compose (memerlukan Docker aktif) dapat dijalankan dengan:
+Uji penerimaan Compose end-to-end (memerlukan Docker aktif dan port `5000` bebas):
 
-```powershell
+```bash
 python -m unittest discover -s tests -p "test_live_pipeline.py" -v
 ```
 

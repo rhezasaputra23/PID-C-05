@@ -384,27 +384,86 @@ def run_etl_pipeline(*, run_id: str | None = None) -> dict[str, object]:
         db = mongo[os.getenv("MONGO_DATABASE", "pid")]
         telemetry_col = db[os.getenv("MONGO_COLLECTION", "telemetry")]
         injected_counts = {dirty_type: 0 for dirty_type in DIRTY_TYPES}
+        has_backfill_runs = False
         for run_doc in db["backfill_runs"].find({}):
+            has_backfill_runs = True
             counts = run_doc.get("injected_counts") or {}
             for dirty_type in DIRTY_TYPES:
                 injected_counts[dirty_type] += int(counts.get(dirty_type, 0))
-        cursor = telemetry_col.find(
-            {},
-            {
-                "ingest_seq": 1,
-                "source": 1,
-                "message_id": 1,
-                "vehicle_id": 1,
-                "route_id": 1,
-                "timestamp": 1,
-                "data": 1,
-            },
+        include_live = os.getenv("ETL_INCLUDE_LIVE", "false").lower() == "true"
+        mongo_filter: dict[str, object] = (
+            {"source": "backfill"}
+            if has_backfill_runs and not include_live
+            else {}
         )
-        transform = run_pandas_etl_transform(
-            cursor,
-            catalog,
-            route_names,
+        projection = {
+            "ingest_seq": 1,
+            "source": 1,
+            "message_id": 1,
+            "vehicle_id": 1,
+            "route_id": 1,
+            "timestamp": 1,
+            "data": 1,
+        }
+        telemetry_col.create_index("vehicle_id")
+        known_buses = sorted(catalog.schedules.keys())
+        all_facts: list[FactStopEventRecord] = []
+        all_timestamps: list[datetime] = []
+        raw_record_count = 0
+        valid_record_count = 0
+        detected_counts = {dirty_type: 0 for dirty_type in DIRTY_TYPES}
+        handled_counts = {dirty_type: 0 for dirty_type in DIRTY_TYPES}
+
+        partition_filters: list[dict[str, object]] = [
+            {**mongo_filter, "vehicle_id": bus_id} for bus_id in known_buses
+        ]
+        partition_filters.append({**mongo_filter, "vehicle_id": {"$nin": known_buses}})
+
+        for part_filter in partition_filters:
+            part_result = run_pandas_etl_transform(
+                telemetry_col.find(part_filter, projection),
+                catalog,
+                route_names,
+            )
+            raw_record_count += part_result.raw_record_count
+            valid_record_count += part_result.valid_record_count
+            all_facts.extend(part_result.facts)
+            all_timestamps.extend(part_result.timestamps)
+            for dirty_type in DIRTY_TYPES:
+                detected_counts[dirty_type] += part_result.detected_counts[dirty_type]
+                handled_counts[dirty_type] += part_result.handled_counts[dirty_type]
+
+        all_facts.sort(
+            key=lambda item: (
+                item.scheduled_time,
+                item.route_id,
+                item.bus_id,
+                item.stop_id,
+            )
+        )
+        dq_df = pd.DataFrame(
+            [
+                {
+                    "dirty_type": dirty_type,
+                    "disposition": DISPOSITIONS[dirty_type],
+                    "injected_count": injected_counts[dirty_type],
+                    "detected_count": detected_counts[dirty_type],
+                    "handled_count": handled_counts[dirty_type],
+                }
+                for dirty_type in DIRTY_TYPES
+            ]
+        )
+        transform = EtlTransformResult(
+            facts=all_facts,
+            timestamps=all_timestamps,
+            raw_record_count=raw_record_count,
+            valid_record_count=valid_record_count,
+            detected_counts=detected_counts,
+            handled_counts=handled_counts,
             injected_counts=injected_counts,
+            dq_dataframe=dq_df,
+            window_start=min(all_timestamps) if all_timestamps else None,
+            window_end=max(all_timestamps) if all_timestamps else None,
         )
     finally:
         mongo.close()

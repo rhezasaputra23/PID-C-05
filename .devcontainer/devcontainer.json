@@ -7,7 +7,7 @@
     }
   },
   "postCreateCommand": "pip install --no-cache-dir -r requirements.txt",
-  "forwardPorts": [5000, 5432, 9092, 1883],
+  "forwardPorts": [5000, 8080, 5432, 9092, 1883],
   "remoteEnv": {
     "PYTHONPATH": "${containerWorkspaceFolder}/src"
   },

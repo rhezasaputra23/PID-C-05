@@ -6,6 +6,7 @@ import json
 import math
 import os
 import random
+from bisect import bisect_right
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Iterator
@@ -80,75 +81,107 @@ class BackfillSummary:
     injected_counts: dict[str, int]
 
 
+DWELL_SECONDS = 90
+MIN_TRAVEL_SECONDS = 30
+MAX_END_DELAY_SECONDS = 480
+MAX_RECOVERY_RATIO = 0.2
+MAX_STOP_MATCH_METERS = 30.0
+
+
 @dataclass(frozen=True)
 class _PrecomputedRoute:
     route_id: str
-    segments: tuple[tuple[tuple[float, float], tuple[float, float], float, float], ...]
-    total_distance: float
+    points: tuple[tuple[float, float], ...]
+    cumulative: tuple[float, ...]
     cycle_duration_seconds: int
-    stops_by_id: dict[str, RouteStop]
     visits: tuple[tuple[str, int, int], ...]
+    visit_vertices: tuple[int, ...]
+
+
+@dataclass
+class _TripTimeline:
+    breakpoints: list[float]
+    delays: list[int]
+    boarded: set[int]
+
+
+def _match_visits_to_vertices(
+    points: tuple[tuple[float, float], ...],
+    visits: tuple[tuple[str, int, int], ...],
+    stops_by_id: dict[str, RouteStop],
+) -> tuple[int, ...]:
+    """Assign each ordered stop visit a strictly increasing geometry vertex.
+
+    Dynamic programming minimizes the summed distance between each visited stop
+    and its vertex, so repeated stops (terminals, return legs) map to the right
+    pass of the corridor.
+    """
+    vertex_count = len(points)
+    infinity = float("inf")
+    costs: list[list[float]] = []
+    for stop_id, _, _ in visits:
+        stop = stops_by_id[stop_id]
+        costs.append(
+            [
+                distance_meters((stop.latitude, stop.longitude), point)
+                for point in points
+            ]
+        )
+
+    best = [costs[0][:]]
+    back: list[list[int]] = [[-1] * vertex_count]
+    for k in range(1, len(visits)):
+        row = [infinity] * vertex_count
+        back_row = [-1] * vertex_count
+        running_min = infinity
+        running_arg = -1
+        for j in range(vertex_count):
+            if j > 0 and best[k - 1][j - 1] < running_min:
+                running_min = best[k - 1][j - 1]
+                running_arg = j - 1
+            if running_arg >= 0:
+                row[j] = running_min + costs[k][j]
+                back_row[j] = running_arg
+        best.append(row)
+        back.append(back_row)
+
+    vertex = min(range(vertex_count), key=lambda j: best[-1][j])
+    path = [vertex]
+    for k in range(len(visits) - 1, 0, -1):
+        vertex = back[k][vertex]
+        path.append(vertex)
+    path.reverse()
+    for k, vertex in enumerate(path):
+        if costs[k][vertex] > MAX_STOP_MATCH_METERS:
+            raise ValueError(
+                f"Stop {visits[k][0]} is {costs[k][vertex]:.0f} m from the route geometry"
+            )
+    return tuple(path)
 
 
 def _precompute_route(
     route: SignatureRoute, stops: tuple[RouteStop, ...]
 ) -> _PrecomputedRoute:
-    raw_segments = []
-    cumulative = 0.0
-    for start, end in zip(route.points if hasattr(route, "points") else route.geometry, (route.points if hasattr(route, "points") else route.geometry)[1:]):
-        dist = distance_meters(start, end)
-        if dist > 0:
-            raw_segments.append((start, end, dist, cumulative))
-            cumulative += dist
-    if cumulative <= 0:
+    points = tuple(route.geometry)
+    cumulative = [0.0]
+    for start, end in zip(points, points[1:]):
+        cumulative.append(cumulative[-1] + distance_meters(start, end))
+    if cumulative[-1] <= 0:
         raise ValueError(f"Route {route.route_id} must have non-zero geometry length")
+    visits = tuple(
+        (visit.stop_id, visit.sequence, visit.arrival_offset_seconds)
+        for visit in route.visits
+    )
     return _PrecomputedRoute(
         route_id=route.route_id,
-        segments=tuple(raw_segments),
-        total_distance=cumulative,
+        points=points,
+        cumulative=tuple(cumulative),
         cycle_duration_seconds=route.cycle_duration_seconds,
-        stops_by_id={stop.stop_id: stop for stop in stops},
-        visits=tuple(
-            (visit.stop_id, visit.sequence, visit.arrival_offset_seconds)
-            for visit in route.visits
+        visits=visits,
+        visit_vertices=_match_visits_to_vertices(
+            points, visits, {stop.stop_id: stop for stop in stops}
         ),
     )
-
-
-def _fast_position_on_corridor(
-    route: _PrecomputedRoute, elapsed_seconds: float
-) -> tuple[float, float, float, float]:
-    clamped = max(0.0, min(float(route.cycle_duration_seconds), elapsed_seconds))
-    target_distance = (
-        (clamped % route.cycle_duration_seconds)
-        * route.total_distance
-        / route.cycle_duration_seconds
-    )
-    if clamped >= route.cycle_duration_seconds:
-        start, end, _, _ = route.segments[-1]
-        fraction = 1.0
-    else:
-        start, end, seg_dist, dist_before = route.segments[-1]
-        fraction = 1.0
-        for s_pt, e_pt, s_len, d_before in route.segments:
-            if target_distance <= d_before + s_len:
-                start, end, seg_dist, dist_before = s_pt, e_pt, s_len, d_before
-                fraction = (target_distance - dist_before) / seg_dist
-                break
-
-    latitude = start[0] + (end[0] - start[0]) * fraction
-    longitude = start[1] + (end[1] - start[1]) * fraction
-    heading = (
-        math.degrees(
-            math.atan2(
-                (end[1] - start[1]) * math.cos(math.radians(latitude)),
-                end[0] - start[0],
-            )
-        )
-        % 360
-    )
-    speed_kmh = min(55.0, max(8.0, route.total_distance * 3.6 / route.cycle_duration_seconds))
-    return latitude, longitude, heading, speed_kmh
 
 
 def _active_trip_start(
@@ -187,48 +220,121 @@ def _active_trip_start(
     return None
 
 
-def _trip_delay_profile(
+def _trip_delays(
     traffic_seed: int,
     bus_id: str,
     route: _PrecomputedRoute,
     trip_start: datetime,
     repeat_interval_seconds: int,
-) -> tuple[int, dict[int, int]]:
-    """Return deterministic (trip_base_delay_s, per_sequence_delay_s) for a trip."""
+) -> list[int]:
+    """Deterministic per-visit delay (seconds) that builds up, then recovers."""
     rng = random.Random(f"{traffic_seed}:{bus_id}:{trip_start.isoformat()}")
     local_hour = trip_start.astimezone(MALANG_TIMEZONE).hour
     is_peak = (6 <= local_hour <= 9) or (15 <= local_hour <= 18)
 
     if route.route_id == "MLG-01":
-        # Stronger corridor: mostly on time (<= 5 min), occasional mild late arrival.
+        # Calmer corridor: mostly on time, occasional mild lateness at peak.
         if is_peak and rng.random() < 0.25:
-            base_delay = rng.randint(240, 420)
+            peak_delay = rng.randint(240, 420)
         else:
-            base_delay = rng.randint(0, 180)
+            peak_delay = rng.randint(0, 180)
     else:
-        # Congested corridor: more frequent late arrivals (> 5 min) and occasional missed stops (> 10 min).
+        # Congested corridor: frequent lateness, occasional missed stops (> 10 min).
         roll = rng.random()
         if is_peak and roll < 0.25:
-            base_delay = rng.randint(630, 780)
+            peak_delay = rng.randint(650, 900)
         elif roll < 0.55:
-            base_delay = rng.randint(330, 560)
+            peak_delay = rng.randint(330, 560)
         else:
-            base_delay = rng.randint(60, 260)
+            peak_delay = rng.randint(60, 260)
 
-    max_slack = max(60, repeat_interval_seconds - route.cycle_duration_seconds - 60)
-    # Per-stop cumulative delay tapers near end of cycle if needed so trips don't collide.
-    stop_delays: dict[int, int] = {}
-    for _, seq, offset in route.visits:
-        if seq <= 1:
-            stop_delays[seq] = 0
-            continue
-        progress = offset / max(1, route.cycle_duration_seconds)
-        jitter = rng.randint(-30, 60)
-        raw_delay = max(0, base_delay + jitter)
-        if progress > 0.85:
-            raw_delay = min(raw_delay, max_slack)
-        stop_delays[seq] = raw_delay
-    return base_delay, stop_delays
+    offsets = [offset for _, _, offset in route.visits]
+    visit_count = len(offsets)
+    delays = [0] * visit_count
+    for k in range(1, visit_count):
+        progress = offsets[k] / max(1, route.cycle_duration_seconds)
+        ramp = min(1.0, progress / 0.5)
+        delays[k] = max(0, int(peak_delay * ramp) + rng.randint(-30, 30))
+
+    # The bus must be back at the terminal before its next scheduled departure.
+    end_cap = max(
+        0,
+        min(
+            MAX_END_DELAY_SECONDS,
+            repeat_interval_seconds - route.cycle_duration_seconds - 2 * DWELL_SECONDS,
+        ),
+    )
+    delays[-1] = min(delays[-1], end_cap)
+    # Recovery is limited so the bus never has to exceed a plausible speed.
+    for k in range(visit_count - 2, 0, -1):
+        gap = offsets[k + 1] - offsets[k]
+        delays[k] = min(delays[k], delays[k + 1] + int(MAX_RECOVERY_RATIO * gap))
+    return delays
+
+
+def _build_timeline(route: _PrecomputedRoute, delays: list[int]) -> _TripTimeline:
+    """Breakpoints: even index = arrival at a stop, odd index = departure from it."""
+    breakpoints: list[float] = []
+    last_index = len(route.visits) - 1
+    previous_departure = 0.0
+    for k, (_, _, offset) in enumerate(route.visits):
+        arrive = float(offset + delays[k])
+        if k > 0:
+            arrive = max(arrive, previous_departure + MIN_TRAVEL_SECONDS)
+        breakpoints.append(arrive)
+        if k < last_index:
+            previous_departure = arrive + DWELL_SECONDS
+            breakpoints.append(previous_departure)
+    return _TripTimeline(breakpoints=breakpoints, delays=delays, boarded=set())
+
+
+def _point_at_distance(
+    route: _PrecomputedRoute, distance: float
+) -> tuple[float, float, float]:
+    cumulative = route.cumulative
+    index = max(0, min(len(cumulative) - 2, bisect_right(cumulative, distance) - 1))
+    start = route.points[index]
+    end = route.points[index + 1]
+    length = cumulative[index + 1] - cumulative[index]
+    fraction = 0.0 if length <= 0 else (distance - cumulative[index]) / length
+    fraction = max(0.0, min(1.0, fraction))
+    latitude = start[0] + (end[0] - start[0]) * fraction
+    longitude = start[1] + (end[1] - start[1]) * fraction
+    if length <= 0:
+        heading = 0.0
+    else:
+        heading = (
+            math.degrees(
+                math.atan2(
+                    (end[1] - start[1]) * math.cos(math.radians(latitude)),
+                    end[0] - start[0],
+                )
+            )
+            % 360
+        )
+    return latitude, longitude, heading
+
+
+def _timeline_state(
+    route: _PrecomputedRoute, timeline: _TripTimeline, elapsed: float
+) -> tuple[float, float, float, float, int | None]:
+    """Return latitude, longitude, heading, speed_kmh, and dwelling visit index."""
+    breakpoints = timeline.breakpoints
+    index = max(0, bisect_right(breakpoints, elapsed) - 1)
+    if index % 2 == 0:
+        visit = index // 2
+        latitude, longitude = route.points[route.visit_vertices[visit]]
+        return latitude, longitude, 0.0, 0.0, visit
+
+    visit = (index - 1) // 2
+    start_distance = route.cumulative[route.visit_vertices[visit]]
+    end_distance = route.cumulative[route.visit_vertices[visit + 1]]
+    duration = breakpoints[index + 1] - breakpoints[index]
+    fraction = (elapsed - breakpoints[index]) / duration
+    distance = start_distance + (end_distance - start_distance) * fraction
+    latitude, longitude, heading = _point_at_distance(route, distance)
+    speed_kmh = (end_distance - start_distance) / duration * 3.6
+    return latitude, longitude, heading, min(speed_kmh, 60.0), None
 
 
 def generate_backfill_batches(
@@ -263,7 +369,7 @@ def generate_backfill_batches(
         schedule.bus_id: (idx * 3) % 25
         for idx, schedule in enumerate(sorted_schedules, start=1)
     }
-    trip_cache: dict[tuple[str, datetime], tuple[int, dict[int, int], dict[int, int]]] = {}
+    trip_cache: dict[tuple[str, datetime], _TripTimeline] = {}
     pax_rng = random.Random(config.traffic_seed + 99)
 
     batch: list[dict[str, object]] = []
@@ -281,7 +387,7 @@ def generate_backfill_batches(
             passengers_out = 0
 
             if active is None:
-                latitude, longitude = route.segments[0][0]
+                latitude, longitude = route.points[0]
                 heading = 0.0
                 speed_kmh = 0.0
                 occupancy = 0
@@ -289,75 +395,42 @@ def generate_backfill_batches(
             else:
                 trip_start, elapsed_in_window = active
                 cache_key = (bus_id, trip_start)
-                if cache_key not in trip_cache:
-                    base_delay, stop_delays = _trip_delay_profile(
-                        config.traffic_seed,
-                        bus_id,
+                timeline = trip_cache.get(cache_key)
+                if timeline is None:
+                    timeline = _build_timeline(
                         route,
-                        trip_start,
-                        schedule.repeat_interval_seconds,
+                        _trip_delays(
+                            config.traffic_seed,
+                            bus_id,
+                            route,
+                            trip_start,
+                            schedule.repeat_interval_seconds,
+                        ),
                     )
-                    # Map tick offset (seconds since trip_start) -> visit sequence
-                    # for non-missed stops so 1-minute samples hit the 50m geofence.
-                    stop_tick_map: dict[int, int] = {}
-                    for _, seq, offset in route.visits:
-                        delay_s = stop_delays[seq]
-                        if seq > 1 and delay_s > 600:
-                            # Missed stop: bus is delayed >10m and does not enter stop geofence on schedule.
-                            continue
-                        actual_offset = offset + delay_s
-                        snapped_offset = int(
-                            round(actual_offset / config.interval_seconds)
-                            * config.interval_seconds
-                        )
-                        if 0 <= snapped_offset < schedule.repeat_interval_seconds:
-                            stop_tick_map.setdefault(snapped_offset, seq)
-                    trip_cache[cache_key] = (base_delay, stop_delays, stop_tick_map)
+                    trip_cache[cache_key] = timeline
                     if len(trip_cache) > BUS_COUNT * 4:
-                        oldest_key = next(iter(trip_cache))
-                        del trip_cache[oldest_key]
+                        del trip_cache[next(iter(trip_cache))]
 
-                base_delay, stop_delays, stop_tick_map = trip_cache[cache_key]
-                snapped_elapsed = int(round(elapsed_in_window))
-
-                if snapped_elapsed in stop_tick_map:
-                    seq = stop_tick_map[snapped_elapsed]
-                    stop_id = route.visits[seq - 1][0]
-                    stop = route.stops_by_id[stop_id]
-                    latitude = stop.latitude
-                    longitude = stop.longitude
-                    heading = 0.0
-                    speed_kmh = 0.0
-                    current_occ = occupancy_by_bus[bus_id]
-                    passengers_out = pax_rng.randint(0, min(8, current_occ))
-                    max_board = PASSENGER_CAPACITY - (current_occ - passengers_out)
-                    passengers_in = pax_rng.randint(1, min(10, max(1, max_board))) if max_board > 0 else 0
-                    occupancy = max(0, min(PASSENGER_CAPACITY, current_occ - passengers_out + passengers_in))
+                latitude, longitude, heading, speed_kmh, dwell_visit = _timeline_state(
+                    route, timeline, elapsed_in_window
+                )
+                last_visit = len(route.visits) - 1
+                occupancy = occupancy_by_bus[bus_id]
+                if dwell_visit is not None and dwell_visit not in timeline.boarded:
+                    timeline.boarded.add(dwell_visit)
+                    if dwell_visit == last_visit:
+                        # Terminal: everyone alights.
+                        passengers_out = occupancy
+                        occupancy = 0
+                    else:
+                        passengers_out = pax_rng.randint(0, min(8, occupancy))
+                        remaining = occupancy - passengers_out
+                        room = PASSENGER_CAPACITY - remaining
+                        passengers_in = (
+                            pax_rng.randint(1, min(10, room)) if room > 0 else 0
+                        )
+                        occupancy = remaining + passengers_in
                     occupancy_by_bus[bus_id] = occupancy
-                elif elapsed_in_window >= route.cycle_duration_seconds + min(
-                    base_delay,
-                    max(0, schedule.repeat_interval_seconds - route.cycle_duration_seconds - 60),
-                ):
-                    latitude, longitude = route.segments[0][0]
-                    heading = 0.0
-                    speed_kmh = 0.0
-                    occupancy = 0
-                    occupancy_by_bus[bus_id] = 0
-                else:
-                    # Scale elapsed time smoothly across the effective delayed cycle.
-                    effective_cycle = min(
-                        schedule.repeat_interval_seconds - 60,
-                        route.cycle_duration_seconds + max(0, base_delay // 2),
-                    )
-                    corridor_elapsed = (
-                        elapsed_in_window
-                        * route.cycle_duration_seconds
-                        / max(1, effective_cycle)
-                    )
-                    latitude, longitude, heading, speed_kmh = _fast_position_on_corridor(
-                        route, corridor_elapsed
-                    )
-                    occupancy = occupancy_by_bus[bus_id]
 
             tick_messages.append(
                 {
@@ -463,6 +536,7 @@ def persist_backfill_to_mongo(
         telemetry_col = db[os.getenv("MONGO_COLLECTION", "telemetry")]
         runs_col = db["backfill_runs"]
         telemetry_col.create_index("message_id")
+        telemetry_col.create_index("vehicle_id")
         telemetry_col.create_index("ingest_seq")
         telemetry_col.create_index("backfill_run")
 

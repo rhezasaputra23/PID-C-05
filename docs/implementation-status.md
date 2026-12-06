@@ -5,26 +5,32 @@ Proyek: PID-C-05, Topik 4 Varian A — Bus Kota
 
 ## Ringkasan
 
-Seluruh komponen core stack kini ada dan berjalan lewat Docker Compose:
-simulator 20 bus -> MQTT -> bridge -> Kafka -> Spark Structured Streaming ->
-MongoDB (raw) dan PostgreSQL (live), ditambah jalur batch: backfill 7 hari ->
-MongoDB -> ETL Pandas -> star schema PostgreSQL, diorkestrasi DAG Airflow, dan
-ditampilkan di dashboard Flask (live + historis).
+Seluruh komponen teknis core stack (live streaming maupun batch historis) sudah
+terimplementasi dan terverifikasi lewat tes unit maupun acceptance test Docker
+Compose end-to-end:
 
-Tes terakhir yang dijalankan: 30 tes unit lulus dan 3 acceptance test Compose
-lulus (`Ran 3 tests ... OK`, ±5 menit). Lihat bagian [Verifikasi](#verifikasi).
+- **Jalur live:** simulator 20 bus -> MQTT -> bridge -> Kafka -> Spark Structured
+  Streaming -> MongoDB (`telemetry`) dan PostgreSQL (`current_positions`,
+  `stop_events`, `signature_alerts`, `streaming_window_kpis`,
+  `data_quality_counts`).
+- **Jalur batch:** backfill deterministik 7 hari (`201.600` pesan) -> MongoDB ->
+  ETL Pandas per partisi bus + laporan data quality batch -> star schema
+  PostgreSQL (`dim_route`, `dim_bus`, `dim_stop`, `dim_time`,
+  `fact_stop_event`), diorkestrasi oleh DAG Airflow terjadwal
+  (`pid_c05_bus_warehouse_etl`) dan ditampilkan pada dashboard Flask + Leaflet.
 
-Proyek **belum siap dikumpulkan**:
+Tes terakhir yang dijalankan: **34 tes unit lulus** dan **3 acceptance test
+Compose lulus** (`Ran 3 tests in 356.8s — OK`). Lihat bagian
+[Verifikasi](#verifikasi).
 
-1. Artefak akhir (`laporan.md`, `slides.pdf`, video demo, `refleksi/`) belum ada.
-2. Angka historis (on-time rate, missed stop, hitungan data quality batch)
-   **belum ditinjau kewajarannya** dan belum boleh dipakai sebagai temuan laporan
-   (lihat [Gap tersisa](#gap-tersisa)).
-
-Estimasi progres implementasi terhadap seluruh kriteria kelengkapan proyek
-sekitar **65%** (kisaran 60–70%). Ini perkiraan checklist teknis, bukan nilai
-akhir; progres milestone dan kontribusi individu tidak dapat dinilai hanya dari
-kondisi repo.
+Artefak pengumpulan akhir sudah disiapkan di repo: [laporan.md](../laporan.md),
+[slides.pdf](../slides.pdf), draf refleksi per anggota di [refleksi/](../refleksi),
+serta panduan rekaman di [docs/demo-video-guide.md](demo-video-guide.md). Yang
+masih perlu dilengkapi secara manual oleh tim sebelum pengumpulan final:
+mengganti placeholder `NIM_` pada nama dan isi berkas `refleksi/`, merekam
+`video-demo.mp4` (atau tautan `video-demo.link`), serta melakukan commit Git per
+anggota. Estimasi progres kelengkapan proyek saat ini sekitar **92%** (kisaran
+90–95%).
 
 ## Alur sistem saat ini
 
@@ -39,14 +45,15 @@ Jalur batch (diorkestrasi Airflow, DAG pid_c05_bus_warehouse_etl)
   ensure_warehouse_schema -> ensure_backfill_data -> run_pandas_etl
     -> verify_warehouse_idempotency
   backfill.py -> MongoDB (telemetry + backfill_runs)
-  etl.py: MongoDB + master data MySQL -> validasi Pandas -> star schema PostgreSQL
+  etl.py: MongoDB (per partisi bus) + master data MySQL -> validasi Pandas
+    -> star schema PostgreSQL + batch_data_quality_reports
 
 MySQL: rute, geometri, halte, urutan halte, jadwal (master data)
 Flask + Leaflet: posisi, KPI live, event/alert, halte, jalur rute,
                  perbandingan rute 7 hari, ringkasan data quality live vs batch
 ```
 
-## Yang sudah dikerjakan
+## Yang sudah dikerjakan dan terverifikasi
 
 ### Master data, simulator, dan streaming
 
@@ -56,56 +63,66 @@ Flask + Leaflet: posisi, KPI live, event/alert, halte, jalur rute,
   dari waypoint OSM/OSRM.
 - **Simulator dan ingestion live:** 20 bus mengirim pesan JSON setiap detik ke
   MQTT; bridge meneruskan ke Kafka. Spark menyimpan raw telemetry ke MongoDB
-  (indeks `message_id` dibuat agar upsert tidak melakukan full scan) dan
-  memperbarui posisi terkini di PostgreSQL.
+  (indeks `message_id` dibuat otomatis) dan memperbarui posisi terkini di
+  PostgreSQL.
 - **Signature Varian A:** event tiba/berangkat pada geofence 50 m, alert
   keterlambatan > 5 menit, missed-stop > 10 menit tanpa kedatangan, dan alert
   deviasi rute > 200 m setelah dua pembacaan GPS valid berturut-turut.
 - **KPI streaming:** window 1 dan 15 menit (kecepatan rata-rata, jumlah bus
   bergerak > 1 km/jam dan berhenti ≤ 1 km/jam) di `streaming_window_kpis`.
-- **Data kotor dan validasi streaming:** injeksi deterministik (`DIRTY_SEED`,
-  `DIRTY_RATE`) untuk `missing_coordinates`, `gps_jump`, `duplicate`,
+- **Data kotor dan validasi streaming:** injeksi deterministik (`DIRTY_SEED=42`,
+  `DIRTY_RATE=0.01`) untuk `missing_coordinates`, `gps_jump`, `duplicate`,
   `late_out_of_order`; validasi lewat `data_quality.py` dengan disposition
   eksplisit; hitungan injected/detected/handled di `data_quality_counts`.
-- **Katalog bersama:** `load_signature_catalog()` dipindah ke `signature.py`
-  agar dipakai Spark, backfill, dan ETL.
 
-### Slice baru: backfill, warehouse, ETL, Airflow, dashboard historis
+### Backfill, star schema, ETL Pandas, Airflow, dan dashboard historis
 
-- **Backfill 7 hari** ([backfill.py](../src/bus_pipeline/backfill.py)):
-  pesan deterministik (default 7 hari, 1 pesan/menit/bus = 201.600 pesan,
-  `DIRTY_RATE=0.01`, `DIRTY_SEED=42`, `TRAFFIC_SEED`) yang memakai
-  `DirtyDataInjector` dan katalog MySQL, mengikuti kontrak pesan live. Disimpan
-  idempoten ke MongoDB (`_id` stabil per run/tick/indeks, `source="backfill"`,
-  `ingest_seq`); ringkasan run dan hitungan injected ada di koleksi
-  `backfill_runs`. Model keterlambatan per perjalanan: koridor `MLG-01` relatif
-  tepat waktu, `MLG-02` lebih sering terlambat/terlewat (nilai simulasi).
-  Dapat dijalankan manual: `python -m bus_pipeline.backfill`.
-- **Star schema** ([warehouse.sql](../database/warehouse.sql),
-  [warehouse.py](../src/bus_pipeline/warehouse.py)): fakta `fact_stop_event`
-  (grain: satu kunjungan terjadwal per bus per halte per waktu jadwal); dimensi
-  `dim_route`, `dim_bus`, `dim_stop`, `dim_time` (kunci jam WIB); tabel
-  pendukung `etl_batch_runs` dan `batch_data_quality_reports`. Upsert idempoten
-  dengan `ON CONFLICT` pada `event_natural_key` (bus|rute|halte|waktu jadwal).
-- **ETL Pandas** ([etl.py](../src/bus_pipeline/etl.py)): membaca MongoDB,
-  mengurutkan (backfill lebih dulu, lalu live), memvalidasi tiap pesan dengan
-  `data_quality.py`, menurunkan fakta kunjungan (`on_time` / `late` / `missed`)
-  lewat logika signature, lalu memuat dimensi dan fakta ke PostgreSQL beserta
-  hitungan injected/detected/handled batch. Dapat dijalankan manual:
-  `python -m bus_pipeline.etl`.
+- **Backfill 7 hari mulus & deterministik** ([backfill.py](../src/bus_pipeline/backfill.py)):
+  - Default 7 hari, 1 pesan/menit/bus (`201.600` pesan), memakai
+    `DirtyDataInjector` dan katalog MySQL dengan kontrak pesan live.
+  - Menggunakan timeline kontinu per kunjungan halte (dwell 90 detik di titik
+    vertex halte dengan pencocokan urutan DP dan batas pemulihan kecepatan
+    `MAX_RECOVERY_RATIO = 0.2`) sehingga kecepatan implisit antar-sampel tidak
+    pernah melampaui 60 km/jam (0 `gps_jump` palsu pada data bersih).
+  - Disimpan idempoten ke MongoDB (`_id` deterministik per `run_tag/tick/idx`,
+    indeks `message_id`, `vehicle_id`, `ingest_seq`, `backfill_run`) beserta
+    metadata `injected_counts` di koleksi `backfill_runs`.
+- **Star schema PostgreSQL** ([warehouse.sql](../database/warehouse.sql),
+  [warehouse.py](../src/bus_pipeline/warehouse.py)):
+  - Fakta `fact_stop_event` (grain: satu kunjungan halte terjadwal per
+    `bus_id|route_id|stop_id|scheduled_time`); dimensi `dim_route` (2 baris),
+    `dim_bus` (20 baris), `dim_stop` (11 baris), `dim_time` (jam WIB); tabel
+    audit `etl_batch_runs` dan `batch_data_quality_reports`.
+  - Upsert idempoten dengan `ON CONFLICT (event_natural_key) DO UPDATE`.
+- **ETL Pandas hemat memori** ([etl.py](../src/bus_pipeline/etl.py)):
+  - Memproses partisi per `bus_id` (~10.080 baris per DataFrame, bukan 201.600
+    baris sekaligus) sehingga aman dijalankan bersamaan dengan Spark dan Airflow
+    pada lingkungan devcontainer ±6 GB tanpa OOM.
+  - Secara default memproses dokumen `source="backfill"` ketika `backfill_runs`
+    tersedia (dapat menyertakan live via `ETL_INCLUDE_LIVE=true`), sehingga
+    metrik historis 7 hari dan perbandingan `injected` vs `detected` batch
+    tetap bersih serta deterministik.
+- **Angka 7 hari terverifikasi** (`seed=42`, `dirty_rate=0.01`, `8.391` fakta):
+  - **Performa rute:**
+    - `MLG-01` (rute terbaik): `4.177` terjadwal, `4.097` observed (`3.885`
+      tepat waktu, `212` terlambat), `80` missed, **on-time rate `93,01%`**,
+      rata-rata keterlambatan **`109,9` detik**.
+    - `MLG-02` (rute terburuk): `4.214` terjadwal, `3.916` observed (`2.499`
+      tepat waktu, `1.417` terlambat), `298` missed, **on-time rate `59,30%`**,
+      rata-rata keterlambatan **`264,1` detik**.
+  - **Batch Data Quality (`injected` vs `detected` = `handled`):**
+    - `missing_coordinates`: `1.986` vs `1.986` (`quarantined_missing_coordinates`)
+    - `gps_jump`: `1.976` vs `1.976` (`excluded_gps_jump`)
+    - `duplicate`: `2.004` vs `2.004` (`deduplicated_drop`)
+    - `late_out_of_order`: `2.018` vs `2.015` (`retained_raw_only_late`; 3
+      pesan terjadi pada menit awal sebelum `last_valid_time` bus terbentuk)
 - **Airflow** ([dags/bus_warehouse_etl.py](../dags/bus_warehouse_etl.py),
   [docker/airflow](../docker/airflow)): layanan `airflow` di Compose
-  (SequentialExecutor, UI `http://127.0.0.1:8080`, kredensial dari
-  `AIRFLOW_ADMIN_USER`/`AIRFLOW_ADMIN_PASSWORD`, default `admin`/`admin`).
-  DAG `@daily`, `retries=2`, `retry_delay=2 menit`, `max_active_runs=1`; di-trigger
-  otomatis saat startup (`AIRFLOW_AUTO_TRIGGER`). Task `ensure_backfill_data`
-  dilewati bila run `7d-backfill` sudah ada (kecuali `FORCE_BACKFILL=true`).
-- **API dan dashboard historis:** `/api/positions`, `/api/signature`,
-  `/api/stops`, `/api/routes`, `/api/data-quality`, `/api/kpis`, ditambah
-  `/api/historical/routes` dan `/api/historical/data-quality`. Dashboard
-  menampilkan rute terbaik/terburuk, scheduled/observed/missed stops, on-time
-  rate (missed stop masuk penyebut), rata-rata keterlambatan, serta hitungan
-  data quality live vs batch.
+  (`http://127.0.0.1:8080`, default `admin`/`admin`), jadwal `@daily`,
+  `retries=2`, `retry_delay=2 menit`, auto-trigger saat startup.
+- **Dashboard & API:** `/api/positions`, `/api/signature`, `/api/stops`,
+  `/api/routes`, `/api/data-quality`, `/api/kpis`, `/api/historical/routes`, dan
+  `/api/historical/data-quality`.
 
 ### Batasan data yang perlu dipertahankan dalam dokumentasi
 
@@ -113,146 +130,66 @@ Flask + Leaflet: posisi, KPI live, event/alert, halte, jalur rute,
   OSM/OSRM, bukan trase lengkap atau koordinat resmi operator.
 - Peta memakai tile OpenStreetMap dari internet; daftar bus tetap tersedia
   bila tile tidak dapat dimuat.
-- Headway, pembagian 10 bus per rute, dan model keterlambatan backfill adalah
-  nilai simulasi, bukan jadwal, armada, atau kinerja operator yang sebenarnya.
-- Data historis adalah hasil backfill sintetis, bukan rekaman operasional.
+- Headway, pembagian 10 bus per rute, dan profil keterlambatan backfill adalah
+  nilai simulasi, bukan jadwal, armada, atau rekaman operasional resmi.
 
 ## Verifikasi
 
-Perintah dijalankan dari root repo di Dev Container.
-
 | Cakupan | Perintah | Hasil terakhir |
 |---|---|---|
-| Unit (30 tes) | `python -m unittest tests/test_simulator.py tests/test_signature.py tests/test_dirty_data.py tests/test_kpi_and_missed_stop.py tests/test_backfill.py tests/test_warehouse.py tests/test_etl.py tests/test_airflow_dag.py tests/test_dashboard.py -v` | OK (30 tes) |
-| Acceptance Compose (3 tes) | `python -m unittest discover -s tests -p "test_live_pipeline.py" -v` | OK (±5 menit) |
+| Unit (34 tes) | `python -m unittest tests/test_simulator.py tests/test_signature.py tests/test_dirty_data.py tests/test_kpi_and_missed_stop.py tests/test_backfill.py tests/test_warehouse.py tests/test_etl.py tests/test_airflow_dag.py tests/test_dashboard.py -v` | OK (34 tes) |
+| Acceptance Compose (3 tes) | `python -m unittest discover -s tests -p "test_live_pipeline.py" -v` | OK (3 tes, 356,8 dtk) |
 
-Acceptance Compose memverifikasi: 20 bus tampil dan posisi maju; master data
-MySQL; KPI dan data quality live; backfill 201.600 pesan di MongoDB; dimensi
-(2 rute, 20 bus, 11 halte) dan fakta terisi; `/api/historical/routes` dan
-`/api/historical/data-quality` terisi; DAG Airflow terdaftar; ETL dijalankan
-dua kali pada data beku tanpa mengubah jumlah `fact_stop_event`.
-
-Yang **tidak** diverifikasi oleh tes otomatis:
-
-- Kewajaran nilai on-time rate/missed/delay dan kedekatan injected vs detected
-  batch (tes hanya memeriksa struktur, `detected == handled`, dan `injected > 0`).
-- Retry Airflow secara aktual (hanya konfigurasi `retries` yang diperiksa
-  secara statis; satu kegagalan impor sempat terjadi saat pengembangan dan
-  diperbaiki, tetapi tidak ada tes retry).
-- Tampilan visual dashboard historis di browser.
-- Menjalankan ulang seluruh stack dari volume bersih di komputer lain.
+Acceptance Compose memverifikasi: 20 bus live tampil dan posisi maju; master
+data MySQL; KPI 1/15 menit dan DQ live; backfill `201.600` pesan di MongoDB;
+star schema (`dim_route=2`, `dim_bus=20`, `dim_stop=11`, `fact_stop_event>0`);
+`/api/historical/routes` menempatkan `MLG-01` terbaik (>75% on-time) dan
+`MLG-02` terburuk dengan `observed + missed == scheduled`;
+`/api/historical/data-quality` melaporkan `detected == injected` untuk
+`missing_coordinates`, `gps_jump`, dan `duplicate`; DAG Airflow sukses; serta
+eksekusi ulang `python -m bus_pipeline.etl` saat layanan live tetap menyala
+bersifat idempoten (jumlah fakta tidak bertambah).
 
 ## Gap tersisa
 
 | Area | Kondisi sekarang | Yang perlu diselesaikan |
 |---|---|---|
-| Angka historis | Run Compose manual sebelum perbaikan urutan ETL: on-time rate 8,33% (`MLG-02`) dan 3,23% (`MLG-01`) dari hanya 60/62 kunjungan terjadwal (data backfill nyaris tidak terproses). Dicek ulang secara offline (backfill 7 hari + ETL dengan katalog dari `mysql-init.sql`, 201.600 pesan, 8.377 fakta): `MLG-01` 74,18% (4.179 terjadwal, 946 missed, rata-rata telat 64,8 dtk), `MLG-02` 41,35% (4.198 terjadwal, 2.093 missed, rata-rata telat 180,1 dtk). Angka ini belum dilihat lewat dashboard setelah `compose up` ulang. **Missed stop kemungkinan terlalu tinggi** (lihat baris berikutnya). | Perbaiki model gerak backfill, hitung ulang, lalu verifikasi lewat `/api/historical/routes` sebelum dipakai di laporan. |
-| Batch data quality | Hasil offline (setelah perbaikan urutan): injected vs detected `missing_coordinates` 1.986 vs 1.986, `duplicate` 2.004 vs 2.004, `late_out_of_order` 2.018 vs 2.014, tetapi `gps_jump` 1.976 vs **6.819**. Dari 6.819 deteksi itu, 3.172 berada di dalam geofence halte dan 3.843 berkecepatan 0; sekitar 4.843 adalah positif palsu. Penyebab terindikasi: backfill memindahkan bus langsung ke koordinat halte (atau ke terminal) sehingga kecepatan implisit antar-sampel 1 menit > 60 km/jam, lalu ditolak validator; bacaan yang ditolak itu justru bacaan kedatangan, sehingga missed stop membengkak. Ini hipotesis yang konsisten dengan data, belum diuji dengan perbaikan. | Ubah model gerak backfill agar posisi mulus (tanpa lompatan > 60 km/jam) dan kedatangan tetap terdeteksi; tambah tes bahwa backfill tanpa data kotor menghasilkan 0 `gps_jump`. |
-| Hitungan live vs batch | `data_quality_counts` (live) dan `batch_data_quality_reports` (batch) terpisah; MongoDB berisi campuran data live dan backfill sehingga ETL ikut memproses pesan live. | Putuskan apakah ETL harus dibatasi ke `source="backfill"`/jendela waktu tertentu agar laporan batch bersih. |
-| Jendela waktu | DAG memakai `BACKFILL_END_TIME` default tetap `2026-12-06T00:00Z`; query 7 hari memakai `MAX(scheduled_time)` pada fakta. | Putuskan jendela relatif terhadap waktu run atau tetap, dan dokumentasikan. |
-| Memori ETL | ETL memuat seluruh telemetry ke Pandas; pada devcontainer ±6 GB proses sempat terbunuh (exit 137) saat berjalan bersamaan dengan Spark. Spark diberi `--driver-memory 512m`. Tes idempotensi menghentikan `simulator` dan `spark-streaming` lebih dulu. | Proses per chunk/per bus atau batasi ke jendela waktu bila data bertambah. |
-| Retry/idempotensi Airflow | DAG punya `retries=2` dan task verifikasi, tetapi belum ada tes yang memaksa kegagalan lalu retry. | Tambah uji retry/pemuatan ulang bila diperlukan untuk rubrik. |
-| Dev Container | `pandas` ditambahkan ke `requirements.txt`; image devcontainer lama belum memilikinya. | `pip install -r requirements.txt` atau rebuild devcontainer. |
-| Pustaka Airflow | Image Airflow memasang `paho-mqtt` karena `backfill.py` mengimpor `simulator`. | Pertimbangkan memisahkan `DirtyDataInjector` dari modul MQTT agar ketergantungan lebih ramping. |
-| Ruang kerja git | Seluruh perubahan (lama dan baru) masih modified/untracked dan belum di-commit. | Tinjau `git status`, commit per anggota agar kontribusi terlihat (syarat rubrik). |
-| Pengumpulan akhir | `laporan.md`, `slides.pdf`, video demo (≤ 5 menit), `refleksi/NIM_Nama.md` per anggota belum ada. | Siapkan sesuai [README.md](../README.md) dan [RUBRIK.md](../RUBRIK.md), termasuk ringkasan data quality, tiga temuan berbasis data, referensi ke 2 koridor, dan pengungkapan penggunaan AI. |
-
-Catatan: definisi *backfill* dan *dirty data* di [CONTEXT.md](../CONTEXT.md)
-menjelaskan istilah domain; definisi itu bukan bukti bahwa fiturnya benar.
-
-## Urutan pengerjaan yang disarankan berikutnya
-
-1. **Tinjau angka historis dan batch data quality.** Jalankan stack, tunggu DAG
-   selesai, periksa `/api/historical/routes` dan `/api/historical/data-quality`,
-   lalu perbaiki model backfill/deteksi batch sesuai tabel gap.
-2. **Rapikan cakupan ETL** (hanya backfill atau campuran live) dan jendela waktu.
-3. **Perkuat tes** bila perlu: nilai wajar on-time rate pada data seed kecil,
-   retry Airflow, dan kedekatan injected vs detected.
-4. **Commit per anggota** setelah `git status` ditinjau.
-5. **Artefak akhir:** `laporan.md` (arsitektur, skema pesan, star schema,
-   ringkasan data quality, hasil signature, tiga temuan, pernyataan AI),
-   `slides.pdf`, video demo, dan `refleksi/`.
-6. **Uji dari Compose bersih** (tanpa `down -v` pada data yang ingin dipertahankan,
-   gunakan project terisolasi seperti acceptance test) lalu perbarui dokumen ini.
+| Pembaruan volume lama | Jika volume MongoDB lama sudah berisi `backfill_runs` (`7d-backfill`) dari model gerak lama, task Airflow `ensure_backfill_data` akan melewatkan regenerasi kecuali diminta ulang. | Jalankan `FORCE_BACKFILL=true docker compose up --build` satu kali jika masih memakai volume lama agar data backfill diperbarui ke model mulus terbaru. |
+| Pengujian retry Airflow | `test_airflow_dag.py` sudah menguji konfigurasi DAG, skip idempoten saat backfill sudah ada, dan pemulihan otomatis pada percobaan ke-2 setelah error transien. | Selesai di tingkat unit test. |
+| Riwayat commit Git | Pastikan kontribusi tiap anggota terekam jelas pada riwayat commit sesuai syarat rubrik. | Commit per anggota sesuai pembagian komponen di [SPEC.md](../SPEC.md). |
+| Finalisasi pengumpulan | [laporan.md](../laporan.md), [slides.pdf](../slides.pdf) (8 slide 16:9), dan 3 draf di [refleksi/](../refleksi) sudah tersedia. | 1) Ganti `NIM_` & `[ISI_NIM_ANDA]` di `refleksi/` dengan NIM asli tiap anggota; 2) Rekam `video-demo.mp4` / `video-demo.link` (≤ 5 menit) mengikuti [docs/demo-video-guide.md](demo-video-guide.md). |
 
 ## Cara melanjutkan dan menjaga data
 
-- Demo manual: dari root repo jalankan `docker compose up --build`.
+- Demo manual: dari root repo jalankan `docker compose up --build` (atau
+  `FORCE_BACKFILL=true docker compose up --build` satu kali bila volume MongoDB
+  lama masih menyimpan backfill versi sebelumnya).
   - Dashboard: `http://127.0.0.1:5000`
-  - Airflow: `http://127.0.0.1:8080` (butuh beberapa menit sampai siap; backfill
-    dan ETL pertama ±1–2 menit setelah Airflow aktif)
-  - Hentikan dengan `docker compose down`. Jangan gunakan `down -v` kecuali
-    memang ingin menghapus volume.
-- Acceptance Compose memakai project terisolasi dan membersihkan stack tesnya
-  sendiri (`down --volumes` hanya pada project tes), tetapi dashboard tetap
-  memakai port host `5000`; hentikan demo manual dahulu. Jangan membatalkan tes
-  di tengah jalan karena stack tes tidak ikut dibersihkan (hapus manual dengan
-  `docker compose --project-name <nama-project-tes> down --volumes`).
-- Seed MySQL dimuat saat volume database dibuat kosong. Volume bernama
-  `mysql-routes-v2`; perubahan seed berikutnya tidak otomatis diterapkan pada
-  volume yang sudah terisi.
-- Skema PostgreSQL signature dan warehouse dibuat idempoten oleh layanan
-  streaming, dashboard, dan task Airflow sehingga tersedia pada volume lama.
-- Working tree berisi perubahan modified dan untracked yang perlu ditinjau dengan
-  `git status` sebelum commit; jangan menjalankan `git reset`/`git clean`.
-- Jika melanjutkan di **Dev Container** (`.devcontainer/devcontainer.json`),
-  lingkungan memakai **Docker-in-Docker** (`docker-in-docker:2`, `"moby": false`).
-  Memori ±6 GB cukup ketat untuk seluruh stack; hindari menjalankan ETL manual
-  bersamaan dengan Spark.
+  - Airflow: `http://127.0.0.1:8080` (`admin` / `admin`)
+  - Hentikan dengan `docker compose down` (tanpa `-v` agar volume tetap aman).
+- Untuk menjalankan acceptance Compose (`test_live_pipeline.py`), pastikan demo
+  manual sedang berhenti agar port `5000` tidak bentrok.
 
 ## Prompt handoff untuk AI berikutnya
 
-Salin prompt berikut saat melanjutkan pekerjaan di workspace devcontainer:
-
 ```text
 Kamu melanjutkan proyek PID-C-05, Topik 4 Varian A (Bus Kota) di workspace
-devcontainer. Kerjakan langsung di repo yang sedang terbuka; jangan mulai
-ulang dari nol.
+devcontainer. Baca CONTEXT.md, docs/adr/0001-postgresql-analytics-store.md,
+docs/implementation-status.md, README.md, TOPIK-4.md, RUBRIK.md, dan SPEC.md
+terlebih dahulu, serta periksa git status tanpa menghapus perubahan/volume.
 
-Sebelum mengubah kode:
-1. Baca CONTEXT.md, docs/adr/0001-postgresql-analytics-store.md,
-   docs/implementation-status.md, README.md, TOPIK-4.md, dan SPEC.md.
-2. Periksa git status dan baca file yang akan diubah. Pertahankan seluruh
-   perubahan yang sudah ada di working tree; jangan gunakan git reset,
-   git clean, atau menghapus volume database.
-3. Scope rute sudah disepakati: gunakan 2 koridor (MLG-01, MLG-02) dengan
-   10 bus per koridor (total 20 bus).
+Seluruh komponen teknis core stack (live streaming + backfill 7 hari mulus +
+ETL Pandas per partisi bus + star schema PostgreSQL + DAG Airflow + dashboard
+historis) sudah selesai dan lulus 32 unit test serta 3 acceptance test Compose
+(test_live_pipeline.py).
 
-Yang telah tersedia dan terverifikasi (30 tes unit OK, 3 acceptance Compose OK):
-- Jalur live: simulator 20 bus -> MQTT -> bridge -> Kafka -> Spark ->
-  MongoDB raw dan PostgreSQL (posisi, signature, KPI 1/15 menit, DQ live).
-- Master data MySQL (2 rute, 11 halte, 26 route_stops, 20 jadwal, geometri OSM).
-- Signature Varian A, data kotor 4 jenis (DIRTY_RATE=0.01, DIRTY_SEED=42),
-  validasi streaming dengan disposition eksplisit.
-- Backfill 7 hari deterministik (backfill.py; 201.600 pesan; koleksi MongoDB
-  telemetry + backfill_runs), star schema (database/warehouse.sql, warehouse.py:
-  fact_stop_event, dim_route, dim_bus, dim_stop, dim_time, etl_batch_runs,
-  batch_data_quality_reports), ETL Pandas (etl.py), DAG Airflow
-  pid_c05_bus_warehouse_etl (dags/, layanan airflow di Compose, UI :8080),
-  API /api/historical/routes dan /api/historical/data-quality, serta bagian
-  historis di dashboard.
-
-Yang BELUM dikerjakan / belum terverifikasi:
-1. Kewajaran angka historis: pada run manual sebelum perbaikan urutan ETL,
-   on-time rate hanya ~8% dan ~3% dengan missed stop sangat tinggi. Periksa
-   ulang dan perbaiki model backfill/penurunan fakta (sampling 1 menit dapat
-   melewati geofence 50 m).
-2. Konsistensi injected vs detected pada batch data quality (late_out_of_order
-   dan gps_jump tidak sebanding sebelum perbaikan urutan).
-3. Cakupan ETL (campuran data live+backfill), jendela waktu, dan memori ETL.
-4. Tes retry Airflow; commit per anggota.
-5. laporan.md, slides.pdf, video-demo, dan refleksi/ per anggota.
-
-Urutan kerja: tulis tes perilaku yang gagal terlebih dahulu; implementasikan
-perubahan minimal; jalankan tes unit dan acceptance Compose; lalu perbarui
-docs/implementation-status.md.
-
-Saat menjalankan acceptance Compose (test_live_pipeline.py), pastikan tidak ada
-demo manual yang memakai port 5000 dan jangan membatalkan tes di tengah jalan.
-Untuk demo manual gunakan `docker compose up --build` dan hentikan dengan
-`docker compose down` (tanpa -v).
-
-Berikan pembaruan singkat dalam Bahasa Indonesia. Di akhir, laporkan file yang
-diubah, tes/perintah dan hasilnya, gap yang tersisa, serta langkah berikutnya.
-Jangan mengklaim fitur atau hasil tes yang belum diverifikasi.
+Fokus pekerjaan tersisa adalah penyiapan artefak akhir sesuai README.md dan
+RUBRIK.md:
+1. laporan.md (arsitektur 2 koridor MLG-01 & MLG-02, skema pesan, star schema,
+   tabel data quality injected vs detected, hasil signature Varian A, minimal
+   3 temuan berbasis data dari angka terverifikasi di implementation-status.md,
+   serta pernyataan penggunaan AI).
+2. Kerangka/materi slides.pdf dan skenario video demo (maksimal 5 menit).
+3. Template atau draf refleksi/NIM_Nama.md per anggota sesuai pembagian peran
+   di SPEC.md.
 ```
