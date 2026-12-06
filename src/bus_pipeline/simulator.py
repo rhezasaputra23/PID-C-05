@@ -18,7 +18,7 @@ import paho.mqtt.client as mqtt
 from pymongo import MongoClient
 
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[1]
 ROUTES_DIR = Path(os.getenv("ROUTES_DIR", ROOT / "data" / "routes"))
 STOP = Event()
 
