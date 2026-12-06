@@ -273,7 +273,7 @@ PID-C-05/
 ├── README.md                # Panduan menjalankan sistem & troubleshooting
 ├── laporan.md               # Laporan teknis proyek akhir
 ├── slides.pdf               # Slide presentasi proyek
-├── video-demo.(mp4|link)    # Rekaman/tautan video demo (≤ 5 menit)
+├── video-demo.link          # Tautan video demo: https://youtu.be/dcfZoBrTsG0
 ├── refleksi/                # Berkas refleksi individu per anggota (NIM_Nama.md)
 └── src/
     ├── bus_pipeline/        # Simulator, bridge, Spark Streaming, ETL, warehouse, dashboard

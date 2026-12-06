@@ -213,7 +213,7 @@ PID-C-05/
 ├── README.md                # Dokumentasi langkah menjalankan & panduan pengujian
 ├── laporan.md               # Arsitektur, skema, temuan data quality, analisis, & pernyataan AI
 ├── slides.pdf               # Slide presentasi proyek
-├── video-demo.(mp4|link)    # Tautan/rekaman video demo sistem (maksimal 5 menit)
+├── video-demo.link          # Tautan video demo sistem: https://youtu.be/dcfZoBrTsG0
 ├── refleksi/                # Berkas refleksi individu per anggota: NIM_Nama.md
 └── src/                     # Seluruh kode sumber pipeline, konfigurasi, skrip, & pengujian
     ├── bus_pipeline/        # Simulator, bridge MQTT-Kafka, Spark Streaming, ETL, warehouse, & Flask dashboard
