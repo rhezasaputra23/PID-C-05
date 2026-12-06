@@ -4,6 +4,71 @@ Kelompok ini mengerjakan PID-C-05 dengan Topik 4 — Fleet Telematics, Varian A 
 
 Proyek kelompok penutup mata kuliah PID. Selama 10 minggu Anda telah mempelajari MySQL, MongoDB, ETL-Pandas, data quality, data warehouse, Airflow, batch dan stream processing, Kafka, IoT-Kafka, dan Spark. Proyek ini menggabungkan **seluruh materi tersebut** menjadi satu _pipeline_ data _end-to-end_ untuk sistem siber-fisik.
 
+## Menjalankan demo lokal PID-C-05
+
+Jalankan dari root repository dengan Docker Desktop aktif:
+
+```powershell
+docker compose up --build
+```
+
+Buka <http://127.0.0.1:5000> untuk melihat demo armada. Hentikan layanan dengan
+`docker compose down`.
+
+Demo mengirim satu pesan per detik untuk 20 bus sintetis pada dua koridor
+Trans Jatim Malang Raya: Koridor I (Hamid Rusdi–Batu) dan Koridor II
+(Talangagung–Madyopuro). MySQL menyimpan 11 halte/waypoint representatif,
+jadwal simulasi, dan geometri jalan pulang-pergi yang dipakai simulator.
+Spark mendeteksi event tiba/berangkat pada geofence halte 50 m, keterlambatan
+lebih dari 5 menit, dan deviasi koridor lebih dari 200 m selama dua pembacaan
+GPS valid berturut-turut. Event dan alert disimpan di PostgreSQL dan tersedia
+di bagian “Event halte dan alert rute” pada dashboard serta endpoint
+`/api/signature`. Dashboard juga menampilkan marker halte dengan popup nama
+dan rute, lingkaran geofence 50 m, kontrol layer bus/halte, serta endpoint
+`/api/stops`; titik halte adalah waypoint representatif, bukan koordinat resmi
+operator.
+
+Peta juga memperlihatkan jalur geometri tiap koridor dengan warna berbeda
+(Koridor I biru dan Koridor II oranye), popup identitas, serta kontrol layer;
+geometri tersedia pada endpoint `/api/routes`.
+
+Nama koridor, terminal, dan waktu tempuh rujukannya diambil dari
+[pengumuman resmi Koridor I](https://biroadpim.jatimprov.go.id/post/perluas-akses-transportasi-publik-dan-konektivitas-gubernur-khofifah-resmikan-trans-jatim-koridor-1-malang-raya)
+dan [pengumuman resmi Koridor II](https://ro-organisasi.jatimprov.go.id/news/detail/1035-gubernur-khofifah-resmikan-bus-trans-jatim-koridor-ii-malang-raya-gratis-sepekan-untuk-masyarakat-umum-dan-gratis-semua-koridor-bagi-penyandang-disabilitas.html).
+Urutan rute Koridor I merujuk pada [daftar halte yang dipublikasikan](https://otomotif.kompas.com/read/2025/12/01/122200615/trans-jatim-koridor-1-resmi-beroperasi-di-malang-raya);
+jam operasi Koridor II 05.00–21.00 WIB merujuk pada [informasi operasional ANTARA](https://jatim.antaranews.com/berita/1113447/pemprov-jatim-luncurkan-transjatim-koridor-ii-malang-raya).
+Nama halte Koridor II merujuk pada [daftar shelter yang dipublikasikan](https://malangraya.pikiran-rakyat.com/kota-malang/pr-36210533494/rute-lengkap-trans-jatim-koridor-ii-malang-raya-daftar-shelter-bus-dan-tarif-penumpang).
+Koordinat halte disnap ke jalan pada OpenStreetMap; geometri jalan dibuat
+melalui OSRM di antara waypoint terpilih. Ini pendekatan jalan yang realistis,
+tetapi **bukan** rekaman GPS/operator atau trase resmi lengkap. Jadwal headway
+berulang 22 menit (Koridor I) dan 19 menit (Koridor II) adalah jadwal simulasi
+yang dihitung dari durasi siklus dan waktu berhenti, bukan GTFS/jadwal resmi.
+Sepuluh bus per koridor adalah pembagian armada sintetis untuk memenuhi skala
+demo, bukan jumlah armada operator. Waktu tempuh antar-waypoint merupakan
+estimasi proporsional dari rute dan waktu tempuh rujukan. Data OpenStreetMap ©
+[kontributor OpenStreetMap](https://www.openstreetmap.org/copyright), ODbL.
+
+Seed baru memakai volume MySQL `mysql-routes-v2`; volume sebelumnya tidak
+dihapus. Schema signature PostgreSQL dibuat secara idempoten oleh layanan
+streaming dan dashboard agar tetap tersedia pada volume PostgreSQL yang telah
+dibuat sebelumnya. Slice ini belum mencakup backfill tujuh hari, Airflow/ETL,
+pelaporan data quality, atau analisis historis.
+Ringkasan status, gap terhadap target, dan urutan pengerjaan berikutnya ada di
+[docs/implementation-status.md](docs/implementation-status.md).
+
+Uji simulator tanpa Docker:
+
+```powershell
+python -m unittest discover -s tests -p "test_simulator.py" -v
+python -m unittest discover -s tests -p "test_signature.py" -v
+```
+
+Uji penerimaan Compose (memerlukan Docker aktif) dapat dijalankan dengan:
+
+```powershell
+python -m unittest discover -s tests -p "test_live_pipeline.py" -v
+```
+
 ## Ketentuan Umum
 
 - Kelompok terdiri dari **3–4 mahasiswa**.

@@ -78,6 +78,25 @@ services:
       retries: 30
     restart: unless-stopped
 
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-change-me}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-pid}
+      MYSQL_USER: ${MYSQL_USER:-pid}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-change-me}
+    volumes:
+      - mysql-routes-v2:/var/lib/mysql
+      - ./database/mysql-init.sql:/docker-entrypoint-initdb.d/001-master-data.sql:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - mysqladmin ping --host=127.0.0.1 --user=root --password=$$MYSQL_ROOT_PASSWORD --silent
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
   postgres:
     image: postgres:17-alpine
     environment:
@@ -122,11 +141,25 @@ services:
     environment:
       MQTT_HOST: mqtt
       MQTT_PORT: 1883
-      SIMULATOR_MODE: once
+      SIMULATOR_MODE: live
+      DIRTY_RATE: ${DIRTY_RATE:-0.01}
+      DIRTY_SEED: ${DIRTY_SEED:-42}
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-pid}
+      MYSQL_USER: ${MYSQL_USER:-pid}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-change-me}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-pid}
+      POSTGRES_USER: ${POSTGRES_USER:-pid}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
     depends_on:
       mqtt:
         condition: service_started
-    restart: "no"
+      mysql:
+        condition: service_healthy
+    restart: unless-stopped
 
   spark-streaming:
     build:
@@ -138,6 +171,8 @@ services:
       - local[1]
       - --packages
       - org.apache.spark:spark-sql-kafka-0-10_2.13:4.3.0
+      - --conf
+      - spark.jars.ivy=/tmp/.ivy2
       - --conf
       - spark.driver.host=spark-streaming
       - --conf
@@ -159,12 +194,19 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-pid}
       POSTGRES_USER: ${POSTGRES_USER:-pid}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-pid}
+      MYSQL_USER: ${MYSQL_USER:-pid}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-change-me}
     depends_on:
       kafka-init:
         condition: service_completed_successfully
       mongo:
         condition: service_healthy
       postgres:
+        condition: service_healthy
+      mysql:
         condition: service_healthy
     restart: unless-stopped
 
@@ -179,14 +221,22 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-pid}
       POSTGRES_USER: ${POSTGRES_USER:-pid}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-pid}
+      MYSQL_USER: ${MYSQL_USER:-pid}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-change-me}
       MAP_TILE_URL: ${MAP_TILE_URL:-https://tile.openstreetmap.org/{z}/{x}/{y}.png}
     ports:
       - "127.0.0.1:5000:5000"
     depends_on:
       postgres:
         condition: service_healthy
+      mysql:
+        condition: service_healthy
     restart: unless-stopped
 
 volumes:
   mongo-data:
+  mysql-routes-v2:
   postgres-data:

@@ -10,6 +10,7 @@ COPY requirements.txt ./requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY src ./src
+COPY database/signature.sql ./database/signature.sql
 
 RUN useradd --system --uid 10001 appuser && chown -R appuser:appuser /app
 USER appuser

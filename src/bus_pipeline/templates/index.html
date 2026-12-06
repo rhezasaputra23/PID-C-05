@@ -18,10 +18,25 @@
       .intro { margin: 0 0 20px; color: #526157; }
       #map-message { min-height: 1.5em; color: #744b00; }
       #bus-map { height: 430px; border: 1px solid #d3ddd5; border-radius: 12px; background: #e5ebe5; }
+      .map-marker-shell { border: 0; background: transparent; }
+      .map-marker { display: grid; width: 26px; height: 26px; place-items: center; border: 2px solid white; border-radius: 50%; box-shadow: 0 1px 5px #17201b80; font-size: .75rem; font-weight: 800; }
+      .bus-marker { color: white; background: #2563eb; }
+      .stop-marker { color: #065f46; background: #d1fae5; border-color: #047857; }
+      #stops-message { color: #526157; font-size: .9rem; }
+      #routes-message { color: #526157; font-size: .9rem; }
+      .route-swatch { display: inline-block; width: 18px; height: 5px; margin-right: 5px; border-radius: 3px; vertical-align: middle; }
       #bus-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-top: 16px; }
       .bus-card { padding: 14px; border: 1px solid #d3ddd5; border-radius: 10px; background: white; }
       .bus-card strong { display: block; margin-bottom: 5px; }
       .bus-card span { color: #526157; font-size: .92rem; }
+      #signature-feed { display: grid; gap: 8px; }
+      #kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 14px 0; }
+      .kpi-card { padding: 14px; border: 1px solid #d3ddd5; border-radius: 10px; background: white; }
+      .kpi-card strong { display: block; margin-bottom: 4px; }
+      .kpi-card span { color: #526157; font-size: .92rem; }
+      .signature-entry { padding: 12px; border: 1px solid #d3ddd5; border-radius: 8px; background: white; }
+      .signature-entry strong { display: block; margin-bottom: 4px; }
+      .signature-entry span { color: #526157; font-size: .92rem; }
       footer { margin-top: 18px; color: #647067; font-size: .85rem; }
       @media (max-width: 600px) { main { padding: 16px; } #bus-map { height: 55vh; min-height: 300px; } }
     </style>
@@ -32,7 +47,18 @@
       <p class="intro">Posisi terkini dari simulator telematika PID-C-05.</p>
       <p id="map-message" role="status">Memuat posisi bus…</p>
       <div id="bus-map" aria-label="Peta posisi bus"></div>
+      <p id="routes-message" role="status">Memuat jalur koridor…</p>
+      <p id="stops-message" role="status">Memuat data halte…</p>
+      <section aria-labelledby="kpi-heading">
+        <h2 id="kpi-heading">KPI streaming (window 1 &amp; 15 menit)</h2>
+        <div id="kpi-grid" aria-live="polite"></div>
+      </section>
       <section id="bus-list" aria-live="polite" aria-label="Daftar bus"></section>
+      <section aria-labelledby="signature-heading">
+        <h2 id="signature-heading">Event halte dan alert rute</h2>
+        <p id="signature-message" role="status">Memuat event signature…</p>
+        <div id="signature-feed" aria-live="polite"></div>
+      </section>
       <footer>© OpenStreetMap contributors</footer>
     </main>
 
@@ -43,14 +69,54 @@
     ></script>
     <script>
       const positionsUrl = "/api/positions";
+      const stopsUrl = "/api/stops";
+      const routesUrl = "/api/routes";
       const tileUrl = {{ tile_url|tojson }};
       const mapMessage = document.getElementById("map-message");
+      const stopsMessage = document.getElementById("stops-message");
+      const routesMessage = document.getElementById("routes-message");
       const busList = document.getElementById("bus-list");
-      const markers = new Map();
+      const kpiGrid = document.getElementById("kpi-grid");
+      const signatureMessage = document.getElementById("signature-message");
+      const signatureFeed = document.getElementById("signature-feed");
+      const busMarkers = new Map();
+      let latestPositions = [];
+      let latestStops = [];
+      let latestRoutes = [];
+      let stopsLoaded = false;
+      let routesLoaded = false;
       let map = null;
+      let busLayer = null;
+      let stopLayer = null;
+      let layerControl = null;
+      let busIcon = null;
+      let stopIcon = null;
+      let hasFittedMap = false;
+      const routeStyles = {
+        "MLG-01": { color: "#2563eb", label: "Koridor I · Biru" },
+        "MLG-02": { color: "#ea580c", label: "Koridor II · Oranye" }
+      };
 
       if (window.L) {
         map = L.map("bus-map").setView([-7.9666, 112.6326], 13);
+        busLayer = L.layerGroup().addTo(map);
+        stopLayer = L.layerGroup().addTo(map);
+        busIcon = L.divIcon({
+          className: "map-marker-shell",
+          html: '<span class="map-marker bus-marker">B</span>',
+          iconSize: [30, 30],
+          iconAnchor: [15, 15]
+        });
+        stopIcon = L.divIcon({
+          className: "map-marker-shell",
+          html: '<span class="map-marker stop-marker">H</span>',
+          iconSize: [30, 30],
+          iconAnchor: [15, 15]
+        });
+        layerControl = L.control.layers({}, {
+          "Posisi bus": busLayer,
+          "Halte + geofence 50 m": stopLayer
+        }, { collapsed: false }).addTo(map);
         L.tileLayer(tileUrl, {
           maxZoom: 19,
           attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
@@ -59,6 +125,122 @@
         });
       } else {
         mapMessage.textContent = "Komponen peta tidak tersedia; posisi bus tetap tercantum di bawah.";
+      }
+
+      function fitMapToContent() {
+        if (!map || !stopsLoaded || !routesLoaded || hasFittedMap) return;
+        const points = [
+          ...latestPositions.map(position => [position.latitude, position.longitude]),
+          ...latestStops.map(stop => [stop.latitude, stop.longitude]),
+          ...latestRoutes.flatMap(route =>
+            route.points.map(point => [point.latitude, point.longitude])
+          )
+        ];
+        if (points.length) {
+          map.fitBounds(L.latLngBounds(points).pad(0.1));
+          hasFittedMap = true;
+        }
+      }
+
+      function stopPopup(stop) {
+        const content = document.createElement("div");
+        const title = document.createElement("strong");
+        title.textContent = stop.name;
+        const routes = document.createElement("span");
+        routes.textContent = `Rute: ${stop.route_ids.join(", ")}`;
+        content.append(title, document.createElement("br"), routes);
+        return content;
+      }
+
+      function busPopup(position) {
+        const content = document.createElement("div");
+        content.textContent = `${position.bus_id} · ${position.route_id}`;
+        return content;
+      }
+
+      function routePopup(route, style) {
+        const content = document.createElement("div");
+        const title = document.createElement("strong");
+        title.textContent = `${route.name} (${route.route_id})`;
+        const color = document.createElement("span");
+        color.textContent = style.label;
+        color.style.color = style.color;
+        color.style.display = "block";
+        content.append(title, document.createElement("br"), color);
+        return content;
+      }
+
+      async function refreshRoutes() {
+        try {
+          const response = await fetch(routesUrl, { cache: "no-store" });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const payload = await response.json();
+          latestRoutes = payload.routes;
+          if (map && layerControl) {
+            for (const route of latestRoutes) {
+              const style = routeStyles[route.route_id] || {
+                color: "#7c3aed",
+                label: "Rute tambahan"
+              };
+              const points = route.points.map(point => [
+                point.latitude,
+                point.longitude
+              ]);
+              const casing = L.polyline(points, {
+                color: "#ffffff",
+                weight: 11,
+                opacity: 0.9,
+                interactive: false
+              });
+              const line = L.polyline(points, {
+                color: style.color,
+                weight: 6,
+                opacity: 0.95,
+                lineCap: "round",
+                lineJoin: "round"
+              }).bindPopup(routePopup(route, style));
+              const routeLayer = L.layerGroup([casing, line]).addTo(map);
+              const swatch = `<span class="route-swatch" style="background-color:${style.color}"></span>`;
+              layerControl.addOverlay(routeLayer, `${swatch}${style.label}`);
+            }
+          }
+          routesMessage.textContent = `${latestRoutes.length} koridor ditampilkan: Koridor I biru, Koridor II oranye.`;
+        } catch (error) {
+          routesMessage.textContent = "Jalur koridor belum dapat dimuat; coba muat ulang halaman.";
+        } finally {
+          routesLoaded = true;
+          fitMapToContent();
+        }
+      }
+
+      async function refreshStops() {
+        try {
+          const response = await fetch(stopsUrl, { cache: "no-store" });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const payload = await response.json();
+          latestStops = payload.stops;
+          if (stopLayer) {
+            for (const stop of latestStops) {
+              const point = [stop.latitude, stop.longitude];
+              L.circle(point, {
+                radius: 50,
+                color: "#047857",
+                weight: 1,
+                fillColor: "#10b981",
+                fillOpacity: 0.1
+              }).addTo(stopLayer);
+              L.marker(point, { icon: stopIcon })
+                .bindPopup(stopPopup(stop))
+                .addTo(stopLayer);
+            }
+          }
+          stopsMessage.textContent = `${latestStops.length} titik halte/terminal ditampilkan.`;
+        } catch (error) {
+          stopsMessage.textContent = "Data halte belum dapat dimuat; coba muat ulang halaman.";
+        } finally {
+          stopsLoaded = true;
+          fitMapToContent();
+        }
       }
 
       function updateBusList(positions) {
@@ -80,22 +262,30 @@
           const response = await fetch(positionsUrl, { cache: "no-store" });
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
           const payload = await response.json();
+          latestPositions = payload.positions;
           updateBusList(payload.positions);
           for (const position of payload.positions) {
-            if (!map) continue;
+            if (!map || !busLayer) continue;
             const point = [position.latitude, position.longitude];
-            const marker = markers.get(position.bus_id);
+            const marker = busMarkers.get(position.bus_id);
             if (marker) {
               marker.setLatLng(point);
+              marker.setPopupContent(busPopup(position));
             } else {
-              markers.set(
+              const newMarker = L.marker(point, { icon: busIcon })
+                .bindPopup(busPopup(position))
+                .addTo(busLayer);
+              busMarkers.set(
                 position.bus_id,
-                L.marker(point).addTo(map).bindPopup(`${position.bus_id} · ${position.route_id}`)
+                newMarker
               );
             }
           }
-          if (payload.positions.length && map) {
-            mapMessage.textContent = `${payload.positions.length} bus tampil pada peta.`;
+          fitMapToContent();
+          if (payload.positions.length) {
+            mapMessage.textContent = map
+              ? `${payload.positions.length} bus tampil pada peta.`
+              : `${payload.positions.length} posisi bus tersedia di bawah.`;
           } else if (!payload.positions.length) {
             mapMessage.textContent = "Belum ada posisi bus.";
           }
@@ -104,8 +294,101 @@
         }
       }
 
+      function formatArrivalDelay(seconds) {
+        if (seconds === 0) return "Tepat waktu";
+        const absoluteSeconds = Math.abs(seconds);
+        let duration;
+        if (absoluteSeconds < 60) {
+          duration = `${absoluteSeconds} detik`;
+        } else {
+          const minutes = Math.floor(absoluteSeconds / 60);
+          const remainingSeconds = absoluteSeconds % 60;
+          duration = remainingSeconds
+            ? `${minutes} menit ${remainingSeconds} detik`
+            : `${minutes} menit`;
+        }
+        return `${duration} ${seconds > 0 ? "terlambat" : "lebih awal"}`;
+      }
+
+      async function refreshSignature() {
+        try {
+          const response = await fetch("/api/signature", { cache: "no-store" });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const payload = await response.json();
+          const entries = [
+            ...payload.events.map(event => ({
+              timestamp: event.event_time,
+              title: `${event.bus_id} · ${event.event_type} · ${event.stop_name}`,
+              detail: event.delay_seconds === null
+                ? new Date(event.event_time).toLocaleString("id-ID")
+                : `${formatArrivalDelay(event.delay_seconds)} · ${new Date(event.event_time).toLocaleString("id-ID")}`
+            })),
+            ...payload.alerts.map(alert => ({
+              timestamp: alert.event_time,
+              title: `${alert.bus_id} · ALERT ${alert.alert_type}`,
+              detail: [
+                alert.alert_type === "late_arrival" || alert.alert_type === "missed_stop"
+                  ? `${Math.round(alert.observed_value / 60)} menit terlambat`
+                  : `${Math.round(alert.observed_value)} m dari rute`,
+                alert.resolved_at ? "Selesai" : "Aktif",
+                new Date(alert.event_time).toLocaleString("id-ID")
+              ].join(" · ")
+            }))
+          ].sort((first, second) => second.timestamp.localeCompare(first.timestamp));
+
+          signatureFeed.replaceChildren();
+          for (const entry of entries.slice(0, 20)) {
+            const card = document.createElement("article");
+            card.className = "signature-entry";
+            const title = document.createElement("strong");
+            title.textContent = entry.title;
+            const detail = document.createElement("span");
+            detail.textContent = entry.detail;
+            card.append(title, detail);
+            signatureFeed.append(card);
+          }
+          signatureMessage.textContent = entries.length
+            ? `${entries.length} event/alert signature terbaru.`
+            : "Belum ada event halte atau alert rute.";
+        } catch (error) {
+          signatureMessage.textContent = "Event signature belum dapat dimuat.";
+        }
+      }
+
+      async function refreshKpis() {
+        try {
+          const response = await fetch("/api/kpis", { cache: "no-store" });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const payload = await response.json();
+          kpiGrid.replaceChildren();
+          for (const item of payload.windows) {
+            const card = document.createElement("article");
+            card.className = "kpi-card";
+            const title = document.createElement("strong");
+            title.textContent = `Window ${item.window_minutes} menit`;
+            const detail = document.createElement("span");
+            detail.textContent =
+              `Rata-rata ${item.avg_speed_kmh.toFixed(1)} km/jam · ` +
+              `Bergerak ${item.moving_buses} · Berhenti ${item.stopped_buses} · ` +
+              `${item.sample_count} sampel`;
+            card.append(title, detail);
+            kpiGrid.append(card);
+          }
+        } catch (error) {
+          kpiGrid.textContent = "KPI streaming belum dapat dimuat.";
+        }
+      }
+
+      refreshRoutes();
+      refreshStops();
       refreshPositions();
-      window.setInterval(refreshPositions, 2000);
+      refreshSignature();
+      refreshKpis();
+      window.setInterval(() => {
+        refreshPositions();
+        refreshSignature();
+        refreshKpis();
+      }, 2000);
     </script>
   </body>
 </html>

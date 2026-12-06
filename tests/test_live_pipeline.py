@@ -1,4 +1,4 @@
-"""Compose-level acceptance test for the first clean bus position."""
+"""Compose-level acceptance test for the live bus fleet."""
 
 from __future__ import annotations
 
@@ -7,13 +7,16 @@ import os
 import subprocess
 import time
 import unittest
+from datetime import datetime
+from http.client import RemoteDisconnected
 from pathlib import Path
 from urllib.error import URLError
 from urllib.request import urlopen
 
 
 ROOT = Path(__file__).resolve().parents[1]
-MESSAGE_ID = "smoke-bus-001"
+BUS_COUNT = 20
+EXPECTED_BUS_IDS = {f"BUS-{number:03d}" for number in range(1, BUS_COUNT + 1)}
 
 
 class LivePipelineAcceptanceTest(unittest.TestCase):
@@ -27,6 +30,8 @@ class LivePipelineAcceptanceTest(unittest.TestCase):
                 cwd=ROOT,
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 check=False,
             )
             if result.returncode:
@@ -36,13 +41,15 @@ class LivePipelineAcceptanceTest(unittest.TestCase):
                 )
 
             cls.base_url = os.environ.get("PID_C05_BASE_URL", "http://127.0.0.1:5000")
-            cls.position = cls.wait_for_position()
+            cls.positions = cls.wait_for_fleet()
         except Exception:
             subprocess.run(
                 [*cls.compose, "down", "--volumes", "--remove-orphans"],
                 cwd=ROOT,
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 check=False,
             )
             raise
@@ -54,37 +61,72 @@ class LivePipelineAcceptanceTest(unittest.TestCase):
             cwd=ROOT,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             check=False,
         )
 
     @classmethod
-    def wait_for_position(cls) -> dict[str, object]:
+    def wait_for_fleet(cls) -> dict[str, dict[str, object]]:
         deadline = time.monotonic() + 180
         last_error: Exception | None = None
         while time.monotonic() < deadline:
             try:
                 with urlopen(f"{cls.base_url}/api/positions", timeout=2) as response:
                     payload = json.load(response)
-                positions = payload["positions"]
-                position = next(
-                    item for item in positions if item["message_id"] == MESSAGE_ID
-                )
-                return position
-            except (URLError, TimeoutError, KeyError, StopIteration, ValueError) as error:
+                positions = {
+                    position["bus_id"]: position
+                    for position in payload["positions"]
+                }
+                if EXPECTED_BUS_IDS.issubset(positions):
+                    return positions
+            except (
+                RemoteDisconnected,
+                URLError,
+                TimeoutError,
+                KeyError,
+                ValueError,
+            ) as error:
                 last_error = error
-                time.sleep(1)
+            time.sleep(1)
 
         logs = subprocess.run(
             [*cls.compose, "logs", "--no-color"],
             cwd=ROOT,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             check=False,
         )
         raise AssertionError(
-            "The clean bus position did not reach the live API within 180 seconds.\n"
+            "The 20-bus fleet did not reach the live API within 180 seconds.\n"
             f"Last error: {last_error}\n{logs.stdout}\n{logs.stderr}"
         )
+
+    @classmethod
+    def wait_for_next_tick(
+        cls, initial_positions: dict[str, dict[str, object]]
+    ) -> dict[str, dict[str, object]]:
+        initial_times = {
+            bus_id: datetime.fromisoformat(position["event_time"])
+            for bus_id, position in initial_positions.items()
+        }
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            with urlopen(f"{cls.base_url}/api/positions", timeout=2) as response:
+                positions = {
+                    position["bus_id"]: position
+                    for position in json.load(response)["positions"]
+                }
+            if EXPECTED_BUS_IDS.issubset(positions) and all(
+                datetime.fromisoformat(positions[bus_id]["event_time"])
+                > initial_times[bus_id]
+                for bus_id in EXPECTED_BUS_IDS
+            ):
+                return positions
+            time.sleep(1)
+        raise AssertionError("The live fleet positions did not advance for every bus.")
 
     def compose_exec(self, service: str, *command: str) -> str:
         result = subprocess.run(
@@ -92,20 +134,90 @@ class LivePipelineAcceptanceTest(unittest.TestCase):
             cwd=ROOT,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             check=False,
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         return result.stdout.strip()
 
-    def test_clean_position_is_visible_and_persisted(self) -> None:
-        self.assertEqual(self.position["bus_id"], "BUS-001")
-        self.assertEqual(self.position["message_id"], MESSAGE_ID)
-        self.assertAlmostEqual(self.position["latitude"], -7.9666)
-        self.assertAlmostEqual(self.position["longitude"], 112.6326)
+    def test_live_fleet_is_visible_and_persisted(self) -> None:
+        self.assertEqual(set(self.positions), EXPECTED_BUS_IDS)
+        route_ids = {
+            position["route_id"] for position in self.positions.values()
+        }
+        route_counts = {
+            route_id: sum(
+                position["route_id"] == route_id
+                for position in self.positions.values()
+            )
+            for route_id in route_ids
+        }
+        self.assertEqual(
+            route_counts,
+            {"MLG-01": 10, "MLG-02": 10},
+        )
+        self.wait_for_next_tick(self.positions)
 
         with urlopen(self.base_url, timeout=2) as response:
             page = response.read().decode("utf-8")
         self.assertIn('id="bus-map"', page)
+        self.assertIn('id="stops-message"', page)
+        self.assertIn('id="routes-message"', page)
+        self.assertIn('id="signature-feed"', page)
+        self.assertIn("Halte + geofence 50 m", page)
+        self.assertIn("Koridor I · Biru", page)
+        self.assertIn("Koridor II · Oranye", page)
+
+        with urlopen(f"{self.base_url}/api/signature", timeout=2) as response:
+            signature_feed = json.load(response)
+        self.assertEqual(set(signature_feed), {"events", "alerts"})
+        self.assertIsInstance(signature_feed["events"], list)
+        self.assertIsInstance(signature_feed["alerts"], list)
+
+        with urlopen(f"{self.base_url}/api/stops", timeout=2) as response:
+            stops = json.load(response)["stops"]
+        self.assertEqual(len(stops), 11)
+        self.assertEqual(
+            next(stop for stop in stops if stop["stop_id"] == "TJ1-HR")[
+                "route_ids"
+            ],
+            ["MLG-01", "MLG-02"],
+        )
+
+        with urlopen(f"{self.base_url}/api/routes", timeout=2) as response:
+            routes = json.load(response)["routes"]
+        self.assertEqual(
+            {route["route_id"] for route in routes},
+            {"MLG-01", "MLG-02"},
+        )
+        self.assertTrue(all(len(route["points"]) >= 50 for route in routes))
+        for route in routes:
+            self.assertEqual(route["points"][0], route["points"][-1])
+
+        with urlopen(f"{self.base_url}/api/data-quality", timeout=2) as response:
+            dq_payload = json.load(response)
+        self.assertEqual(
+            {item["dirty_type"] for item in dq_payload["counts"]},
+            {
+                "missing_coordinates",
+                "gps_jump",
+                "duplicate",
+                "late_out_of_order",
+            },
+        )
+        for item in dq_payload["counts"]:
+            self.assertEqual(item["detected_count"], item["handled_count"])
+            self.assertGreaterEqual(item["injected_count"], 0)
+
+        with urlopen(f"{self.base_url}/api/kpis", timeout=2) as response:
+            kpi_payload = json.load(response)
+        windows = {item["window_minutes"]: item for item in kpi_payload["windows"]}
+        self.assertEqual(set(windows), {1, 15})
+        for window_minutes in (1, 15):
+            kpi = windows[window_minutes]
+            self.assertGreater(kpi["sample_count"], 0)
+            self.assertEqual(kpi["moving_buses"] + kpi["stopped_buses"], BUS_COUNT)
 
         raw_count = self.compose_exec(
             "mongo",
@@ -118,9 +230,10 @@ class LivePipelineAcceptanceTest(unittest.TestCase):
             "--authenticationDatabase",
             "admin",
             "--eval",
-            f"db.getSiblingDB('pid').telemetry.countDocuments({{message_id: '{MESSAGE_ID}'}})",
+            "db.getSiblingDB('pid').telemetry."
+            "countDocuments({vehicle_id: {$regex: '^BUS-'}})",
         )
-        self.assertEqual(raw_count, "1")
+        self.assertGreaterEqual(int(raw_count), BUS_COUNT)
 
         position_count = self.compose_exec(
             "postgres",
@@ -130,9 +243,41 @@ class LivePipelineAcceptanceTest(unittest.TestCase):
             "-d",
             "pid",
             "-tAc",
-            f"SELECT count(*) FROM current_positions WHERE message_id = '{MESSAGE_ID}'",
+            "SELECT count(*) FROM current_positions WHERE bus_id LIKE 'BUS-%'",
         )
-        self.assertEqual(position_count, "1")
+        self.assertEqual(position_count, str(BUS_COUNT))
+        signature_state_count = self.compose_exec(
+            "postgres",
+            "psql",
+            "-U",
+            "pid",
+            "-d",
+            "pid",
+            "-tAc",
+            "SELECT count(*) FROM signature_state WHERE bus_id LIKE 'BUS-%'",
+        )
+        self.assertEqual(signature_state_count, str(BUS_COUNT))
+
+    def test_mysql_master_data_is_seeded(self) -> None:
+        counts = self.compose_exec(
+            "mysql",
+            "mysql",
+            "--batch",
+            "--skip-column-names",
+            "--user=pid",
+            "--password=change-me",
+            "pid",
+            "-e",
+            "SELECT (SELECT COUNT(*) FROM routes), "
+            "(SELECT COUNT(*) FROM stops), "
+            "(SELECT COUNT(*) FROM route_stops), "
+            "(SELECT COUNT(*) FROM bus_schedules), "
+            "(SELECT COUNT(*) FROM bus_schedules "
+            "WHERE repeat_interval_minutes IN (190, 220)), "
+            "(SELECT COUNT(*) FROM routes "
+            "WHERE JSON_LENGTH(road_geometry_json) >= 50)",
+        )
+        self.assertEqual(counts, "2\t11\t26\t20\t20\t2")
 
 
 if __name__ == "__main__":
