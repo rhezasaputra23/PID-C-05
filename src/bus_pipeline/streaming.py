@@ -28,6 +28,7 @@ if __package__:
         detect_missed_stops,
         ensure_signature_schema,
         evaluate_position,
+        load_signature_catalog,
     )
 else:
     from data_quality import BusQualityState, validate_telemetry_message
@@ -43,6 +44,7 @@ else:
         detect_missed_stops,
         ensure_signature_schema,
         evaluate_position,
+        load_signature_catalog,
     )
 
 
@@ -59,141 +61,6 @@ def _safe_sort_time(value: object) -> datetime:
         except ValueError:
             pass
     return datetime.min.replace(tzinfo=timezone.utc)
-
-
-def load_signature_catalog() -> SignatureCatalog:
-    import mysql.connector as mysql
-
-    connection = mysql.connect(
-        host=os.getenv("MYSQL_HOST", "localhost"),
-        port=int(os.getenv("MYSQL_PORT", "3306")),
-        user=os.getenv("MYSQL_USER", "pid"),
-        password=os.getenv("MYSQL_PASSWORD", "change-me"),
-        database=os.getenv("MYSQL_DATABASE", "pid"),
-        connection_timeout=10,
-    )
-    try:
-        with connection.cursor(dictionary=True) as cursor:
-            cursor.execute(
-                """
-                SELECT route_id, road_geometry_json, cycle_duration_minutes
-                FROM routes
-                ORDER BY route_id
-                """
-            )
-            route_rows = cursor.fetchall()
-            cursor.execute(
-                """
-                SELECT route_stops.route_id, route_stops.stop_id,
-                       stops.stop_name, stops.latitude, stops.longitude,
-                       route_stops.stop_sequence,
-                       route_stops.travel_minutes_from_previous
-                FROM route_stops
-                JOIN stops ON stops.stop_id = route_stops.stop_id
-                ORDER BY route_stops.route_id, route_stops.stop_sequence
-                """
-            )
-            stop_rows = cursor.fetchall()
-            cursor.execute(
-                """
-                SELECT bus_id, route_id,
-                       TIME_TO_SEC(first_departure_time) AS first_departure_seconds,
-                       TIME_TO_SEC(service_end_time) AS service_end_seconds,
-                       repeat_interval_minutes
-                FROM bus_schedules
-                ORDER BY bus_id
-                """
-            )
-            schedule_rows = cursor.fetchall()
-    finally:
-        connection.close()
-
-    stops_by_route: dict[str, list[RouteStop]] = {}
-    visits_by_route: dict[str, list[ScheduledVisit]] = {}
-    cumulative_seconds: dict[str, int] = {}
-    for row in stop_rows:
-        route_id = str(row["route_id"])
-        stop_id = str(row["stop_id"])
-        route_stops = stops_by_route.setdefault(route_id, [])
-        if all(stop.stop_id != stop_id for stop in route_stops):
-            route_stops.append(
-                RouteStop(
-                    stop_id=stop_id,
-                    name=str(row["stop_name"]),
-                    latitude=float(row["latitude"]),
-                    longitude=float(row["longitude"]),
-                )
-            )
-        offset = cumulative_seconds.get(route_id, 0) + int(
-            row["travel_minutes_from_previous"]
-        ) * 60
-        cumulative_seconds[route_id] = offset
-        visits_by_route.setdefault(route_id, []).append(
-            ScheduledVisit(
-                stop_id=stop_id,
-                sequence=int(row["stop_sequence"]),
-                arrival_offset_seconds=offset,
-            )
-        )
-
-    routes: dict[str, SignatureRoute] = {}
-    for row in route_rows:
-        route_id = str(row["route_id"])
-        cycle_duration_seconds = int(row["cycle_duration_minutes"]) * 60
-        if cumulative_seconds.get(route_id) != cycle_duration_seconds:
-            raise RuntimeError(
-                f"MySQL stop times for {route_id} do not match its route cycle"
-            )
-        points = tuple(
-            (float(latitude), float(longitude))
-            for longitude, latitude in json.loads(row["road_geometry_json"])
-        )
-        if len(points) < 2:
-            raise RuntimeError(f"MySQL route {route_id} has no usable geometry")
-        routes[route_id] = SignatureRoute(
-            route_id=route_id,
-            geometry=points,
-            cycle_duration_seconds=cycle_duration_seconds,
-            visits=tuple(visits_by_route.get(route_id, ())),
-        )
-
-    schedules = {
-        str(row["bus_id"]): BusSchedule(
-            bus_id=str(row["bus_id"]),
-            route_id=str(row["route_id"]),
-            first_departure_seconds=int(row["first_departure_seconds"]),
-            service_end_seconds=int(row["service_end_seconds"]),
-            repeat_interval_seconds=int(row["repeat_interval_minutes"]) * 60,
-        )
-        for row in schedule_rows
-    }
-    if set(routes) != {"MLG-01", "MLG-02"}:
-        raise RuntimeError("MySQL must define both Trans Jatim Malang routes")
-    if len(schedules) != 20:
-        raise RuntimeError("MySQL must define schedules for all 20 buses")
-    if set(stops_by_route) != set(routes):
-        raise RuntimeError("MySQL route stops must cover both master routes")
-    if any(schedule.route_id not in routes for schedule in schedules.values()):
-        raise RuntimeError("MySQL bus schedules reference an unknown route")
-    if any(
-        sum(schedule.route_id == route_id for schedule in schedules.values()) != 10
-        for route_id in routes
-    ):
-        raise RuntimeError("Each MySQL route must schedule ten buses")
-    if any(
-        schedule.repeat_interval_seconds
-        < routes[schedule.route_id].cycle_duration_seconds
-        for schedule in schedules.values()
-    ):
-        raise RuntimeError("MySQL bus schedules overlap their route cycle")
-
-    return SignatureCatalog(
-        routes=routes,
-        stops_by_route={
-            route_id: tuple(stops) for route_id, stops in stops_by_route.items()
-        },
-        schedules=schedules,
-    )
 
 
 def persist_batch(
@@ -611,6 +478,21 @@ def main() -> None:
         connect_timeout=10,
     ) as connection:
         ensure_signature_schema(connection)
+
+    mongo_init = MongoClient(
+        host=os.getenv("MONGO_HOST", "localhost"),
+        port=int(os.getenv("MONGO_PORT", "27017")),
+        username=os.getenv("MONGO_INITDB_ROOT_USERNAME", "pid"),
+        password=os.getenv("MONGO_INITDB_ROOT_PASSWORD", "change-me"),
+        authSource="admin",
+        serverSelectionTimeoutMS=10_000,
+    )
+    try:
+        mongo_init[os.getenv("MONGO_DATABASE", "pid")][
+            os.getenv("MONGO_COLLECTION", "telemetry")
+        ].create_index("message_id")
+    finally:
+        mongo_init.close()
 
     source = (
         spark.readStream.format("kafka")

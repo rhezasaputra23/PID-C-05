@@ -169,6 +169,8 @@ services:
       - /opt/spark/bin/spark-submit
       - --master
       - local[1]
+      - --driver-memory
+      - 512m
       - --packages
       - org.apache.spark:spark-sql-kafka-0-10_2.13:4.3.0
       - --conf
@@ -233,6 +235,55 @@ services:
       postgres:
         condition: service_healthy
       mysql:
+        condition: service_healthy
+    restart: unless-stopped
+
+  airflow:
+    build:
+      context: .
+      dockerfile: docker/airflow/Dockerfile
+    environment:
+      AIRFLOW__CORE__EXECUTOR: SequentialExecutor
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
+      AIRFLOW__WEBSERVER__WORKERS: "1"
+      AIRFLOW__SCHEDULER__PARSING_PROCESSES: "1"
+      AIRFLOW__WEBSERVER__SECRET_KEY: ${AIRFLOW_SECRET_KEY:-pid-c05-airflow-secret}
+      AIRFLOW_ADMIN_USER: ${AIRFLOW_ADMIN_USER:-admin}
+      AIRFLOW_ADMIN_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD:-admin}
+      AIRFLOW_AUTO_TRIGGER: ${AIRFLOW_AUTO_TRIGGER:-true}
+      PYTHONPATH: /opt/airflow/src
+      MONGO_HOST: mongo
+      MONGO_PORT: 27017
+      MONGO_DATABASE: pid
+      MONGO_COLLECTION: telemetry
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-pid}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:-change-me}
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-pid}
+      MYSQL_USER: ${MYSQL_USER:-pid}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-change-me}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-pid}
+      POSTGRES_USER: ${POSTGRES_USER:-pid}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+      DIRTY_RATE: ${DIRTY_RATE:-0.01}
+      DIRTY_SEED: ${DIRTY_SEED:-42}
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    depends_on:
+      mongo:
+        condition: service_healthy
+      mysql:
+        condition: service_healthy
+      postgres:
         condition: service_healthy
     restart: unless-stopped
 

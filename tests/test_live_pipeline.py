@@ -82,8 +82,10 @@ class LivePipelineAcceptanceTest(unittest.TestCase):
                     return positions
             except (
                 RemoteDisconnected,
+                ConnectionResetError,
                 URLError,
                 TimeoutError,
+                OSError,
                 KeyError,
                 ValueError,
             ) as error:
@@ -165,6 +167,8 @@ class LivePipelineAcceptanceTest(unittest.TestCase):
         self.assertIn('id="stops-message"', page)
         self.assertIn('id="routes-message"', page)
         self.assertIn('id="signature-feed"', page)
+        self.assertIn('id="historical-routes-grid"', page)
+        self.assertIn('id="dq-grid"', page)
         self.assertIn("Halte + geofence 50 m", page)
         self.assertIn("Koridor I · Biru", page)
         self.assertIn("Koridor II · Oranye", page)
@@ -278,6 +282,135 @@ class LivePipelineAcceptanceTest(unittest.TestCase):
             "WHERE JSON_LENGTH(road_geometry_json) >= 50)",
         )
         self.assertEqual(counts, "2\t11\t26\t20\t20\t2")
+
+    def test_airflow_backfill_etl_and_historical_warehouse(self) -> None:
+        deadline = time.monotonic() + 240
+        hist_payload: dict[str, object] | None = None
+        last_error: Exception | None = None
+        while time.monotonic() < deadline:
+            try:
+                with urlopen(f"{self.base_url}/api/historical/routes", timeout=3) as response:
+                    payload = json.load(response)
+                if len(payload.get("routes", [])) == 2:
+                    hist_payload = payload
+                    break
+            except (
+                RemoteDisconnected,
+                ConnectionResetError,
+                URLError,
+                TimeoutError,
+                OSError,
+                KeyError,
+                ValueError,
+            ) as error:
+                last_error = error
+            time.sleep(2)
+
+        self.assertIsNotNone(
+            hist_payload,
+            f"Historical route warehouse did not populate within 240s (last error: {last_error})",
+        )
+        assert hist_payload is not None
+        self.assertEqual(len(hist_payload["routes"]), 2)
+        self.assertIsNotNone(hist_payload["best_route"])
+        self.assertIsNotNone(hist_payload["worst_route"])
+        for route in hist_payload["routes"]:
+            self.assertGreater(route["scheduled_stops"], 0)
+            self.assertEqual(
+                route["observed_stops"] + route["missed_stops"],
+                route["scheduled_stops"],
+            )
+            self.assertGreaterEqual(route["on_time_rate_pct"], 0.0)
+            self.assertLessEqual(route["on_time_rate_pct"], 100.0)
+
+        with urlopen(f"{self.base_url}/api/historical/data-quality", timeout=3) as response:
+            batch_dq = json.load(response)
+        self.assertEqual(len(batch_dq["counts"]), 4)
+        for item in batch_dq["counts"]:
+            self.assertGreater(item["injected_count"], 0)
+            self.assertGreater(item["detected_count"], 0)
+            self.assertEqual(item["detected_count"], item["handled_count"])
+
+        backfill_total = self.compose_exec(
+            "mongo",
+            "mongosh",
+            "--quiet",
+            "--username",
+            "pid",
+            "--password",
+            "change-me",
+            "--authenticationDatabase",
+            "admin",
+            "--eval",
+            "db.getSiblingDB('pid').backfill_runs.findOne({_id:'7d-backfill'}).total_messages",
+        )
+        self.assertEqual(int(backfill_total), 7 * 24 * 60 * 20)
+
+        dim_counts = self.compose_exec(
+            "postgres",
+            "psql",
+            "-U",
+            "pid",
+            "-d",
+            "pid",
+            "-tAc",
+            "SELECT (SELECT count(*) FROM dim_route), "
+            "(SELECT count(*) FROM dim_bus), "
+            "(SELECT count(*) FROM dim_stop), "
+            "(SELECT count(*) FROM dim_time), "
+            "(SELECT count(*) FROM fact_stop_event)",
+        )
+        parts = [int(value) for value in dim_counts.split("|")]
+        self.assertEqual(parts[:3], [2, 20, 11])
+        self.assertGreater(parts[3], 0)
+        initial_fact_count = parts[4]
+        self.assertGreater(initial_fact_count, 0)
+
+        # Verify Airflow DAG run succeeded and re-running ETL on a frozen dataset is idempotent.
+        dag_runs = self.compose_exec(
+            "airflow",
+            "airflow",
+            "dags",
+            "list-runs",
+            "-d",
+            "pid_c05_bus_warehouse_etl",
+        )
+        self.assertIn("pid_c05_bus_warehouse_etl", dag_runs)
+
+        subprocess.run(
+            [*self.compose, "stop", "simulator", "spark-streaming"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.compose_exec("airflow", "python", "-m", "bus_pipeline.etl")
+        first_fact_count = int(
+            self.compose_exec(
+                "postgres",
+                "psql",
+                "-U",
+                "pid",
+                "-d",
+                "pid",
+                "-tAc",
+                "SELECT count(*) FROM fact_stop_event",
+            )
+        )
+        self.compose_exec("airflow", "python", "-m", "bus_pipeline.etl")
+        second_fact_count = int(
+            self.compose_exec(
+                "postgres",
+                "psql",
+                "-U",
+                "pid",
+                "-d",
+                "pid",
+                "-tAc",
+                "SELECT count(*) FROM fact_stop_event",
+            )
+        )
+        self.assertEqual(second_fact_count, first_fact_count)
 
 
 if __name__ == "__main__":

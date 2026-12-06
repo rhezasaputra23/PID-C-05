@@ -34,6 +34,8 @@
       .kpi-card { padding: 14px; border: 1px solid #d3ddd5; border-radius: 10px; background: white; }
       .kpi-card strong { display: block; margin-bottom: 4px; }
       .kpi-card span { color: #526157; font-size: .92rem; }
+      #historical-summary { margin: 8px 0 12px; color: #1f3b2c; font-weight: 600; }
+      #historical-routes-grid, #dq-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin: 12px 0 18px; }
       .signature-entry { padding: 12px; border: 1px solid #d3ddd5; border-radius: 8px; background: white; }
       .signature-entry strong { display: block; margin-bottom: 4px; }
       .signature-entry span { color: #526157; font-size: .92rem; }
@@ -52,6 +54,16 @@
       <section aria-labelledby="kpi-heading">
         <h2 id="kpi-heading">KPI streaming (window 1 &amp; 15 menit)</h2>
         <div id="kpi-grid" aria-live="polite"></div>
+      </section>
+      <section aria-labelledby="historical-heading">
+        <h2 id="historical-heading">Perbandingan Performa Rute (7 Hari)</h2>
+        <p id="historical-summary" role="status">Memuat analisis historis 7 hari…</p>
+        <div id="historical-routes-grid" aria-live="polite"></div>
+      </section>
+      <section aria-labelledby="dq-heading">
+        <h2 id="dq-heading">Ringkasan Data Quality (Streaming &amp; Batch ETL)</h2>
+        <p id="dq-message" role="status">Memuat laporan data quality…</p>
+        <div id="dq-grid" aria-live="polite"></div>
       </section>
       <section id="bus-list" aria-live="polite" aria-label="Daftar bus"></section>
       <section aria-labelledby="signature-heading">
@@ -77,6 +89,10 @@
       const routesMessage = document.getElementById("routes-message");
       const busList = document.getElementById("bus-list");
       const kpiGrid = document.getElementById("kpi-grid");
+      const historicalSummary = document.getElementById("historical-summary");
+      const historicalRoutesGrid = document.getElementById("historical-routes-grid");
+      const dqMessage = document.getElementById("dq-message");
+      const dqGrid = document.getElementById("dq-grid");
       const signatureMessage = document.getElementById("signature-message");
       const signatureFeed = document.getElementById("signature-feed");
       const busMarkers = new Map();
@@ -379,16 +395,93 @@
         }
       }
 
+      async function refreshHistoricalRoutes() {
+        try {
+          const response = await fetch("/api/historical/routes", { cache: "no-store" });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const payload = await response.json();
+          historicalRoutesGrid.replaceChildren();
+          if (!payload.routes || !payload.routes.length) {
+            historicalSummary.textContent = "Data historis warehouse belum tersedia (menunggu ETL Airflow).";
+            return;
+          }
+          const best = payload.best_route;
+          const worst = payload.worst_route;
+          historicalSummary.textContent =
+            `Terbaik: ${best.route_id} (${best.on_time_rate_pct.toFixed(1)}% tepat waktu) · ` +
+            `Terburuk: ${worst.route_id} (${worst.on_time_rate_pct.toFixed(1)}% tepat waktu)`;
+
+          for (const route of payload.routes) {
+            const card = document.createElement("article");
+            card.className = "kpi-card";
+            const title = document.createElement("strong");
+            const badge = route.route_id === best.route_id ? " [Terbaik]" : (route.route_id === worst.route_id ? " [Terburuk]" : "");
+            title.textContent = `${route.route_id} · ${route.route_name}${badge}`;
+            const detail = document.createElement("span");
+            detail.textContent =
+              `On-time ${route.on_time_rate_pct.toFixed(1)}% (${route.on_time_stops}/${route.scheduled_stops}) · ` +
+              `Observed ${route.observed_stops} · Missed ${route.missed_stops} · ` +
+              `Rata-rata terlambat ${Math.round(route.avg_delay_seconds)} dtk`;
+            card.append(title, detail);
+            historicalRoutesGrid.append(card);
+          }
+        } catch (error) {
+          historicalSummary.textContent = "Analisis historis rute belum dapat dimuat.";
+        }
+      }
+
+      async function refreshDataQuality() {
+        try {
+          const [streamResp, batchResp] = await Promise.all([
+            fetch("/api/data-quality", { cache: "no-store" }),
+            fetch("/api/historical/data-quality", { cache: "no-store" })
+          ]);
+          const streamCounts = streamResp.ok ? (await streamResp.json()).counts : [];
+          const batchCounts = batchResp.ok ? (await batchResp.json()).counts : [];
+          const batchByType = new Map(batchCounts.map(item => [item.dirty_type, item]));
+
+          dqGrid.replaceChildren();
+          for (const item of streamCounts) {
+            const batch = batchByType.get(item.dirty_type) || {
+              injected_count: 0,
+              detected_count: 0,
+              handled_count: 0
+            };
+            const card = document.createElement("article");
+            card.className = "kpi-card";
+            const title = document.createElement("strong");
+            title.textContent = `${item.dirty_type} (${item.disposition})`;
+            const detail = document.createElement("span");
+            detail.textContent =
+              `Live: ${item.injected_count} inj / ${item.detected_count} det / ${item.handled_count} hdl · ` +
+              `Batch 7h: ${batch.injected_count} inj / ${batch.detected_count} det / ${batch.handled_count} hdl`;
+            card.append(title, detail);
+            dqGrid.append(card);
+          }
+          dqMessage.textContent = streamCounts.length
+            ? "Status deteksi dan penanganan data kotor per tipe."
+            : "Belum ada metrik data quality.";
+        } catch (error) {
+          dqMessage.textContent = "Laporan data quality belum dapat dimuat.";
+        }
+      }
+
       refreshRoutes();
       refreshStops();
       refreshPositions();
       refreshSignature();
       refreshKpis();
+      refreshHistoricalRoutes();
+      refreshDataQuality();
       window.setInterval(() => {
         refreshPositions();
         refreshSignature();
         refreshKpis();
       }, 2000);
+      window.setInterval(() => {
+        refreshHistoricalRoutes();
+        refreshDataQuality();
+      }, 10000);
     </script>
   </body>
 </html>

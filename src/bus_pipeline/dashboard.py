@@ -14,9 +14,28 @@ from psycopg.rows import dict_row
 from .data_quality import DIRTY_TYPES, DISPOSITIONS
 from .kpi import KPI_WINDOWS_MINUTES
 from .signature import ensure_signature_schema
+from .warehouse import (
+    ensure_warehouse_schema,
+    query_batch_data_quality,
+    query_route_performance,
+)
 
 
 app = Flask(__name__)
+
+
+def _connect_postgres(*, row_factory: object | None = None, timeout: int = 3) -> psycopg.Connection[object]:
+    kwargs: dict[str, object] = {
+        "host": os.getenv("POSTGRES_HOST", "localhost"),
+        "port": int(os.getenv("POSTGRES_PORT", "5432")),
+        "dbname": os.getenv("POSTGRES_DB", "pid"),
+        "user": os.getenv("POSTGRES_USER", "pid"),
+        "password": os.getenv("POSTGRES_PASSWORD", "change-me"),
+        "connect_timeout": timeout,
+    }
+    if row_factory is not None:
+        kwargs["row_factory"] = row_factory
+    return psycopg.connect(**kwargs)
 
 
 def read_positions() -> list[dict[str, object]]:
@@ -276,6 +295,16 @@ def read_window_kpis() -> list[dict[str, object]]:
     return result
 
 
+def read_historical_routes(days: int = 7) -> dict[str, object]:
+    with _connect_postgres() as connection:
+        return query_route_performance(connection, days=days)
+
+
+def read_batch_data_quality() -> list[dict[str, object]]:
+    with _connect_postgres() as connection:
+        return query_batch_data_quality(connection)
+
+
 @app.get("/health")
 def health() -> tuple[dict[str, str], int]:
     return {"status": "ok"}, 200
@@ -344,6 +373,28 @@ def kpis() -> tuple[dict[str, object], int] | dict[str, object]:
         }, 503
 
 
+@app.get("/api/historical/routes")
+def historical_routes() -> tuple[dict[str, object], int] | dict[str, object]:
+    try:
+        return read_historical_routes(days=7)
+    except psycopg.Error as error:
+        return {
+            "error": "Historical route comparison is temporarily unavailable",
+            "detail": str(error),
+        }, 503
+
+
+@app.get("/api/historical/data-quality")
+def historical_data_quality() -> tuple[dict[str, object], int] | dict[str, object]:
+    try:
+        return {"counts": read_batch_data_quality()}
+    except psycopg.Error as error:
+        return {
+            "error": "Batch data quality counts are temporarily unavailable",
+            "detail": str(error),
+        }, 503
+
+
 @app.get("/")
 def index() -> str:
     return render_template(
@@ -355,13 +406,7 @@ def index() -> str:
 
 
 if __name__ == "__main__":
-    with psycopg.connect(
-        host=os.getenv("POSTGRES_HOST", "localhost"),
-        port=int(os.getenv("POSTGRES_PORT", "5432")),
-        dbname=os.getenv("POSTGRES_DB", "pid"),
-        user=os.getenv("POSTGRES_USER", "pid"),
-        password=os.getenv("POSTGRES_PASSWORD", "change-me"),
-        connect_timeout=10,
-    ) as connection:
+    with _connect_postgres(timeout=10) as connection:
         ensure_signature_schema(connection)
+        ensure_warehouse_schema(connection)
     app.run(host="0.0.0.0", port=5000)

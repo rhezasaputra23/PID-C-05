@@ -51,8 +51,12 @@ estimasi proporsional dari rute dan waktu tempuh rujukan. Data OpenStreetMap ©
 Seed baru memakai volume MySQL `mysql-routes-v2`; volume sebelumnya tidak
 dihapus. Schema signature PostgreSQL dibuat secara idempoten oleh layanan
 streaming dan dashboard agar tetap tersedia pada volume PostgreSQL yang telah
-dibuat sebelumnya. Slice ini belum mencakup backfill tujuh hari, Airflow/ETL,
-pelaporan data quality, atau analisis historis.
+dibuat sebelumnya. Backfill tujuh hari, ETL Pandas, star schema PostgreSQL, dan
+DAG Airflow berjalan otomatis saat `docker compose up --build` (Airflow UI:
+<http://127.0.0.1:8080>, kredensial dari `AIRFLOW_ADMIN_USER`/`AIRFLOW_ADMIN_PASSWORD`,
+default `admin`/`admin`); hasilnya tampil di bagian historis dashboard. Backfill
+dan ETL pertama memakan beberapa menit. Laporan akhir, slide, dan video belum
+disertakan.
 Ringkasan status, gap terhadap target, dan urutan pengerjaan berikutnya ada di
 [docs/implementation-status.md](docs/implementation-status.md).
 
