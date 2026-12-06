@@ -1,5 +1,4 @@
 %PDF-1.4
-%‚„œ”
 1 0 obj
 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
 endobj
@@ -10,7 +9,7 @@ endobj
 << /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>
 endobj
 4 0 obj
-<< /Type /Pages /Kids [6 0 R 8 0 R 10 0 R 12 0 R 14 0 R 16 0 R 18 0 R 20 0 R] /Count 8 >>
+<< /Type /Pages /Kids [6 0 R 8 0 R 10 0 R 12 0 R 14 0 R 16 0 R 18 0 R 20 0 R 22 0 R] /Count 9 >>
 endobj
 5 0 obj
 << /Length 1218 >>
@@ -46,7 +45,7 @@ stream
 0.0 454.0 960.0 4.0 re f
 BT /F2 24.0 Tf 1.000 1.000 1.000 rg 42.0 496.0 Td (1. Latar Belakang & Cakupan Sistem) Tj ET
 BT /F1 12.0 Tf 0.800 0.880 0.840 rg 42.0 472.0 Td (Pemantauan armada real-time dan evaluasi ketepatan waktu historis 7 hari) Tj ET
-BT /F1 10.0 Tf 0.400 0.460 0.420 rg 865.0 20.0 Td (PID-C-05 | 2/8) Tj ET
+BT /F1 10.0 Tf 0.400 0.460 0.420 rg 865.0 20.0 Td (PID-C-05 | 2/9) Tj ET
 1.000 1.000 1.000 rg
 0.820 0.860 0.830 RG 1.00 w
 42.0 330.0 280.0 95.0 re B
@@ -102,7 +101,7 @@ stream
 0.0 454.0 960.0 4.0 re f
 BT /F2 24.0 Tf 1.000 1.000 1.000 rg 42.0 496.0 Td (2. Arsitektur Core Stack End-to-End) Tj ET
 BT /F1 12.0 Tf 0.800 0.880 0.840 rg 42.0 472.0 Td (Integrasi 10 layanan kontainer pada Docker Compose lokal \(ADR-0001\)) Tj ET
-BT /F1 10.0 Tf 0.400 0.460 0.420 rg 865.0 20.0 Td (PID-C-05 | 3/8) Tj ET
+BT /F1 10.0 Tf 0.400 0.460 0.420 rg 865.0 20.0 Td (PID-C-05 | 3/9) Tj ET
 1.000 1.000 1.000 rg
 0.150 0.390 0.920 RG 2.00 w
 42.0 330.0 155.0 72.0 re B
@@ -197,7 +196,7 @@ stream
 0.0 454.0 960.0 4.0 re f
 BT /F2 24.0 Tf 1.000 1.000 1.000 rg 42.0 496.0 Td (3. Tantangan Signature Varian A & KPI Streaming) Tj ET
 BT /F1 12.0 Tf 0.800 0.880 0.840 rg 42.0 472.0 Td (Deteksi deterministik berbasis rumus Haversine dan proyeksi segmen koridor) Tj ET
-BT /F1 10.0 Tf 0.400 0.460 0.420 rg 865.0 20.0 Td (PID-C-05 | 4/8) Tj ET
+BT /F1 10.0 Tf 0.400 0.460 0.420 rg 865.0 20.0 Td (PID-C-05 | 4/9) Tj ET
 1.000 1.000 1.000 rg
 0.820 0.860 0.830 RG 1.00 w
 42.0 379.0 876.0 52.0 re B
@@ -229,7 +228,7 @@ endobj
 << /Type /Page /Parent 4 0 R /MediaBox [0 0 960 540] /Resources << /Font << /F1 1 0 R /F2 2 0 R /F3 3 0 R >> >> /Contents 11 0 R >>
 endobj
 13 0 obj
-<< /Length 2980 >>
+<< /Length 2993 >>
 stream
 0.960 0.970 0.960 rg
 0.0 0.0 960.0 540.0 re f
@@ -239,11 +238,11 @@ stream
 0.0 454.0 960.0 4.0 re f
 BT /F2 24.0 Tf 1.000 1.000 1.000 rg 42.0 496.0 Td (4. Star Schema Warehouse & Orkestrasi Airflow) Tj ET
 BT /F1 12.0 Tf 0.800 0.880 0.840 rg 42.0 472.0 Td (1 Tabel Fakta + 4 Tabel Dimensi dengan strategi Upsert Idempoten) Tj ET
-BT /F1 10.0 Tf 0.400 0.460 0.420 rg 865.0 20.0 Td (PID-C-05 | 5/8) Tj ET
+BT /F1 10.0 Tf 0.400 0.460 0.420 rg 865.0 20.0 Td (PID-C-05 | 5/9) Tj ET
 1.000 1.000 1.000 rg
 0.090 0.220 0.170 RG 1.50 w
 42.0 230.0 420.0 195.0 re B
-BT /F2 15.0 Tf 0.090 0.130 0.110 rg 58.0 398.0 Td (Star Schema PostgreSQL \(warehouse.sql\)) Tj ET
+BT /F2 15.0 Tf 0.090 0.130 0.110 rg 58.0 398.0 Td (Star Schema PostgreSQL \(src/database/warehouse.sql\)) Tj ET
 0.150 0.390 0.920 rg
 58.0 372.0 6.0 6.0 re f
 BT /F1 13.0 Tf 0.090 0.130 0.110 rg 74.0 368.0 Td (Fakta: fact_stop_event \(8.391 kunjungan 7 hari\)) Tj ET
@@ -301,7 +300,7 @@ stream
 0.0 454.0 960.0 4.0 re f
 BT /F2 24.0 Tf 1.000 1.000 1.000 rg 42.0 496.0 Td (5. Evaluasi Data Quality: Disisipkan vs. Tertangkap) Tj ET
 BT /F1 12.0 Tf 0.800 0.880 0.840 rg 42.0 472.0 Td (Injeksi terkontrol 1% per tipe \(DIRTY_SEED=42\) pada 201.600 pesan 7 hari) Tj ET
-BT /F1 10.0 Tf 0.400 0.460 0.420 rg 865.0 20.0 Td (PID-C-05 | 6/8) Tj ET
+BT /F1 10.0 Tf 0.400 0.460 0.420 rg 865.0 20.0 Td (PID-C-05 | 6/9) Tj ET
 0.090 0.220 0.170 rg
 42.0 378.0 876.0 36.0 re f
 BT /F2 13.0 Tf 1.000 1.000 1.000 rg 55.0 391.0 Td (Jenis Data Kotor) Tj ET
@@ -380,7 +379,7 @@ stream
 0.0 454.0 960.0 4.0 re f
 BT /F2 24.0 Tf 1.000 1.000 1.000 rg 42.0 496.0 Td (6. Tiga Temuan Berbasis Data \(Periode 7 Hari\)) Tj ET
 BT /F1 12.0 Tf 0.800 0.880 0.840 rg 42.0 472.0 Td (Hasil query Star Schema atas 8.391 jadwal kunjungan halte) Tj ET
-BT /F1 10.0 Tf 0.400 0.460 0.420 rg 865.0 20.0 Td (PID-C-05 | 7/8) Tj ET
+BT /F1 10.0 Tf 0.400 0.460 0.420 rg 865.0 20.0 Td (PID-C-05 | 7/9) Tj ET
 1.000 1.000 1.000 rg
 0.820 0.860 0.830 RG 1.00 w
 42.0 295.0 876.0 130.0 re B
@@ -412,7 +411,7 @@ endobj
 << /Type /Page /Parent 4 0 R /MediaBox [0 0 960 540] /Resources << /Font << /F1 1 0 R /F2 2 0 R /F3 3 0 R >> >> /Contents 17 0 R >>
 endobj
 19 0 obj
-<< /Length 2336 >>
+<< /Length 3312 >>
 stream
 0.960 0.970 0.960 rg
 0.0 0.0 960.0 540.0 re f
@@ -420,80 +419,144 @@ stream
 0.0 458.0 960.0 82.0 re f
 0.150 0.390 0.920 rg
 0.0 454.0 960.0 4.0 re f
-BT /F2 24.0 Tf 1.000 1.000 1.000 rg 42.0 496.0 Td (7. Verifikasi Otomatis & Alur Demo Langsung) Tj ET
-BT /F1 12.0 Tf 0.800 0.880 0.840 rg 42.0 472.0 Td (Siap direproduksi dengan satu perintah docker compose up --build) Tj ET
-BT /F1 10.0 Tf 0.400 0.460 0.420 rg 865.0 20.0 Td (PID-C-05 | 8/8) Tj ET
+BT /F2 24.0 Tf 1.000 1.000 1.000 rg 42.0 496.0 Td (7. Struktur Proyek & Cara Menjalankan Sistem) Tj ET
+BT /F1 12.0 Tf 0.800 0.880 0.840 rg 42.0 472.0 Td (Direktori ringkas sesuai template tugas dan panduan reprodusibilitas lintas OS) Tj ET
+BT /F1 10.0 Tf 0.400 0.460 0.420 rg 865.0 20.0 Td (PID-C-05 | 8/9) Tj ET
 1.000 1.000 1.000 rg
-0.040 0.470 0.340 RG 1.50 w
-42.0 255.0 420.0 170.0 re B
-BT /F2 15.0 Tf 0.090 0.130 0.110 rg 58.0 398.0 Td (Suite Pengujian Otomatis \(100% Lulus\)) Tj ET
-0.150 0.390 0.920 rg
-58.0 372.0 6.0 6.0 re f
-BT /F1 13.0 Tf 0.090 0.130 0.110 rg 74.0 368.0 Td (34 Unit Tests \(simulator, signature, DQ, KPI\)) Tj ET
-0.150 0.390 0.920 rg
-58.0 346.0 6.0 6.0 re f
-BT /F1 13.0 Tf 0.090 0.130 0.110 rg 74.0 342.0 Td (Termasuk uji realisme backfill \(0 false jump\)) Tj ET
-0.150 0.390 0.920 rg
-58.0 320.0 6.0 6.0 re f
-BT /F1 13.0 Tf 0.090 0.130 0.110 rg 74.0 316.0 Td (Termasuk uji skip & retry transien Airflow) Tj ET
-0.150 0.390 0.920 rg
-58.0 294.0 6.0 6.0 re f
-BT /F1 13.0 Tf 0.090 0.130 0.110 rg 74.0 290.0 Td (3 Acceptance Tests Compose \(test_live_pipeline\)) Tj ET
+0.040 0.470 0.340 RG 1.5 w
+42.0 198.0 420.0 232.0 re B
+BT /F2 15.0 Tf 0.090 0.130 0.110 rg 58.0 404.0 Td (Struktur Direktori PID-C-05) Tj ET
+BT /F3 10.5 Tf 0.090 0.130 0.110 rg 58.0 380.0 Td (PID-C-05/) Tj ET
+BT /F3 10.5 Tf 0.090 0.130 0.110 rg 58.0 361.8 Td (|- docker-compose.yml  \(10 layanan\)) Tj ET
+BT /F3 10.5 Tf 0.090 0.130 0.110 rg 58.0 343.6 Td (|- README.md, laporan.md, slides.pdf) Tj ET
+BT /F3 10.5 Tf 0.090 0.130 0.110 rg 58.0 325.4 Td (|- video-demo.link & refleksi/NIM_Nama.md) Tj ET
+BT /F3 10.5 Tf 0.090 0.130 0.110 rg 58.0 307.2 Td (`- src/) Tj ET
+BT /F3 10.5 Tf 0.090 0.130 0.110 rg 58.0 289.0 Td (   |- bus_pipeline/ \(live, ETL, Flask UI\)) Tj ET
+BT /F3 10.5 Tf 0.090 0.130 0.110 rg 58.0 270.8 Td (   |- dags/         \(Airflow DAG\)) Tj ET
+BT /F3 10.5 Tf 0.090 0.130 0.110 rg 58.0 252.6 Td (   |- database/     \(MySQL & PG star schema\)) Tj ET
+BT /F3 10.5 Tf 0.090 0.130 0.110 rg 58.0 234.4 Td (   |- docker/ & mosquitto/ & docs/) Tj ET
+BT /F3 10.5 Tf 0.090 0.130 0.110 rg 58.0 216.2 Td (   `- scripts/, tests/, Dockerfile, .env.example) Tj ET
 1.000 1.000 1.000 rg
-0.150 0.390 0.920 RG 1.50 w
-498.0 255.0 420.0 170.0 re B
-BT /F2 15.0 Tf 0.090 0.130 0.110 rg 514.0 398.0 Td (Alur Demo <= 5 Menit) Tj ET
+0.150 0.390 0.920 RG 1.5 w
+498.0 198.0 420.0 232.0 re B
+BT /F2 15.0 Tf 0.090 0.130 0.110 rg 514.0 404.0 Td (Prasyarat & Catatan Operasional) Tj ET
 0.150 0.390 0.920 rg
-514.0 372.0 6.0 6.0 re f
-BT /F1 13.0 Tf 0.090 0.130 0.110 rg 530.0 368.0 Td (1. docker compose up --build \(10 kontainer\)) Tj ET
+514.0 379.0 6.0 6.0 re f
+BT /F1 12.0 Tf 0.090 0.130 0.110 rg 528.0 376.0 Td (Docker RAM >= 6 GB \(WSL2 .wslconfig: 6GB + swap 4GB\).) Tj ET
 0.150 0.390 0.920 rg
-514.0 346.0 6.0 6.0 re f
-BT /F1 13.0 Tf 0.090 0.130 0.110 rg 530.0 342.0 Td (2. Peta Live :5000 \(20 bus, halte, koridor\)) Tj ET
+514.0 351.0 6.0 6.0 re f
+BT /F1 12.0 Tf 0.090 0.130 0.110 rg 528.0 348.0 Td (Internet aktif saat run awal \(pull image & Spark Kafka\).) Tj ET
 0.150 0.390 0.920 rg
-514.0 320.0 6.0 6.0 re f
-BT /F1 13.0 Tf 0.090 0.130 0.110 rg 530.0 316.0 Td (3. KPI 1/15m, feed signature & panel DQ) Tj ET
+514.0 323.0 6.0 6.0 re f
+BT /F1 12.0 Tf 0.090 0.130 0.110 rg 528.0 320.0 Td (Port bebas: 5000, 8080, 5432, 1883, 9092 \(ubah via .env\).) Tj ET
 0.150 0.390 0.920 rg
-514.0 294.0 6.0 6.0 re f
-BT /F1 13.0 Tf 0.090 0.130 0.110 rg 530.0 290.0 Td (4. Airflow :8080 & perbandingan rute 7 hari) Tj ET
+514.0 295.0 6.0 6.0 re f
+BT /F1 12.0 Tf 0.090 0.130 0.110 rg 528.0 292.0 Td (Buka 127.0.0.1 \(hindari localhost IPv6 di Windows\).) Tj ET
+0.150 0.390 0.920 rg
+514.0 267.0 6.0 6.0 re f
+BT /F1 12.0 Tf 0.090 0.130 0.110 rg 528.0 264.0 Td (Backfill 7 hari & ETL Airflow jalan otomatis \(~4-5 mnt\).) Tj ET
+0.150 0.390 0.920 rg
+514.0 239.0 6.0 6.0 re f
+BT /F1 12.0 Tf 0.090 0.130 0.110 rg 528.0 236.0 Td (Laptop 8 GB: stop spark-streaming saat backfill awal.) Tj ET
 0.090 0.220 0.170 rg
-42.0 95.0 876.0 125.0 re f
-BT /F2 14.0 Tf 0.650 0.850 0.750 rg 58.0 185.0 Td (Perintah Menjalankan Sistem:) Tj ET
-BT /F3 16.0 Tf 1.000 1.000 1.000 rg 58.0 152.0 Td ($ docker compose up --build) Tj ET
-BT /F1 13.0 Tf 0.880 0.930 0.900 rg 58.0 120.0 Td (Dashboard: http://127.0.0.1:5000   |   Airflow UI: http://127.0.0.1:8080 \(admin / admin\)) Tj ET
+42.0 52.0 876.0 124.0 re f
+BT /F2 13.5 Tf 0.650 0.850 0.750 rg 58.0 150.0 Td (Perintah Menjalankan Sistem \(dari folder PID-C-05\):) Tj ET
+BT /F3 13.0 Tf 1.000 1.000 1.000 rg 58.0 120.0 Td ($ docker compose up --build -d   |   ./src/scripts/start.sh   |   .\\src\\scripts\\start.ps1) Tj ET
+BT /F1 12.0 Tf 0.880 0.930 0.900 rg 58.0 88.0 Td (Dashboard: http://127.0.0.1:5000   |   Airflow UI: http://127.0.0.1:8080 \(admin / admin\)) Tj ET
+BT /F1 11.0 Tf 0.680 0.780 0.730 rg 58.0 66.0 Td (Dev Container: buka folder PID-C-05 langsung untuk auto-forward port 5000 & 8080   |   Hentikan: docker compose down) Tj ET
 endstream
 endobj
 20 0 obj
 << /Type /Page /Parent 4 0 R /MediaBox [0 0 960 540] /Resources << /Font << /F1 1 0 R /F2 2 0 R /F3 3 0 R >> >> /Contents 19 0 R >>
 endobj
 21 0 obj
+<< /Length 2583 >>
+stream
+0.960 0.970 0.960 rg
+0.0 0.0 960.0 540.0 re f
+0.090 0.220 0.170 rg
+0.0 458.0 960.0 82.0 re f
+0.150 0.390 0.920 rg
+0.0 454.0 960.0 4.0 re f
+BT /F2 24.0 Tf 1.000 1.000 1.000 rg 42.0 496.0 Td (8. Verifikasi Otomatis & Alur Demo Langsung) Tj ET
+BT /F1 12.0 Tf 0.800 0.880 0.840 rg 42.0 472.0 Td (Siap direproduksi dengan satu perintah docker compose up --build) Tj ET
+BT /F1 10.0 Tf 0.400 0.460 0.420 rg 865.0 20.0 Td (PID-C-05 | 9/9) Tj ET
+1.000 1.000 1.000 rg
+0.040 0.470 0.340 RG 1.5 w
+42.0 215.0 420.0 215.0 re B
+BT /F2 15.0 Tf 0.090 0.130 0.110 rg 58.0 404.0 Td (Suite Pengujian Otomatis \(100% Lulus\)) Tj ET
+0.040 0.470 0.340 rg
+58.0 377.0 6.0 6.0 re f
+BT /F1 12.2 Tf 0.090 0.130 0.110 rg 72.0 374.0 Td (34 Unit Tests di src/tests/ \(simulator, signature, DQ, KPI\).) Tj ET
+0.040 0.470 0.340 rg
+58.0 347.0 6.0 6.0 re f
+BT /F1 12.2 Tf 0.090 0.130 0.110 rg 72.0 344.0 Td (Uji realisme backfill 7 hari \(0 positif palsu gps_jump\).) Tj ET
+0.040 0.470 0.340 rg
+58.0 317.0 6.0 6.0 re f
+BT /F1 12.2 Tf 0.090 0.130 0.110 rg 72.0 314.0 Td (Uji skip idempoten & retry transien DAG Airflow.) Tj ET
+0.040 0.470 0.340 rg
+58.0 287.0 6.0 6.0 re f
+BT /F1 12.2 Tf 0.090 0.130 0.110 rg 72.0 284.0 Td (3 Acceptance Tests Compose \(src/tests/test_live_pipeline.py\).) Tj ET
+0.040 0.470 0.340 rg
+58.0 257.0 6.0 6.0 re f
+BT /F1 12.2 Tf 0.090 0.130 0.110 rg 72.0 254.0 Td (Portabilitas OS: SET NAMES utf8mb4 & LF .gitattributes.) Tj ET
+1.000 1.000 1.000 rg
+0.150 0.390 0.920 RG 1.5 w
+498.0 215.0 420.0 215.0 re B
+BT /F2 15.0 Tf 0.090 0.130 0.110 rg 514.0 404.0 Td (Alur Demo <= 5 Menit) Tj ET
+0.150 0.390 0.920 rg
+514.0 374.0 6.0 6.0 re f
+BT /F1 13.0 Tf 0.090 0.130 0.110 rg 530.0 370.0 Td (1. docker compose up --build \(10 kontainer\)) Tj ET
+0.150 0.390 0.920 rg
+514.0 340.0 6.0 6.0 re f
+BT /F1 13.0 Tf 0.090 0.130 0.110 rg 530.0 336.0 Td (2. Peta Live :5000 \(20 bus, halte, koridor\)) Tj ET
+0.150 0.390 0.920 rg
+514.0 306.0 6.0 6.0 re f
+BT /F1 13.0 Tf 0.090 0.130 0.110 rg 530.0 302.0 Td (3. KPI 1/15m, feed signature & panel DQ) Tj ET
+0.150 0.390 0.920 rg
+514.0 272.0 6.0 6.0 re f
+BT /F1 13.0 Tf 0.090 0.130 0.110 rg 530.0 268.0 Td (4. Airflow :8080 & perbandingan rute 7 hari) Tj ET
+0.090 0.220 0.170 rg
+42.0 65.0 876.0 120.0 re f
+BT /F2 13.5 Tf 0.650 0.850 0.750 rg 58.0 158.0 Td (Perintah Verifikasi Cepat Saat Demo:) Tj ET
+BT /F3 12.5 Tf 1.000 1.000 1.000 rg 58.0 128.0 Td ($ docker compose ps   |   $ docker compose logs --tail 30 airflow) Tj ET
+BT /F1 12.0 Tf 0.880 0.930 0.900 rg 58.0 95.0 Td (Seluruh sistem berjalan lokal, idempoten, dan dapat direproduksi ulang di komputer dosen.) Tj ET
+endstream
+endobj
+22 0 obj
+<< /Type /Page /Parent 4 0 R /MediaBox [0 0 960 540] /Resources << /Font << /F1 1 0 R /F2 2 0 R /F3 3 0 R >> >> /Contents 21 0 R >>
+endobj
+23 0 obj
 << /Type /Catalog /Pages 4 0 R >>
 endobj
 xref
-0 22
+0 24
 0000000000 65535 f 
-0000000015 00000 n 
-0000000112 00000 n 
-0000000214 00000 n 
-0000000309 00000 n 
-0000000414 00000 n 
-0000001684 00000 n 
-0000001830 00000 n 
-0000004505 00000 n 
-0000004651 00000 n 
-0000008617 00000 n 
-0000008764 00000 n 
-0000010846 00000 n 
-0000010994 00000 n 
-0000014027 00000 n 
-0000014175 00000 n 
-0000018325 00000 n 
-0000018473 00000 n 
-0000020414 00000 n 
-0000020562 00000 n 
-0000022951 00000 n 
-0000023099 00000 n 
+0000000009 00000 n 
+0000000106 00000 n 
+0000000208 00000 n 
+0000000303 00000 n 
+0000000415 00000 n 
+0000001685 00000 n 
+0000001831 00000 n 
+0000004506 00000 n 
+0000004652 00000 n 
+0000008618 00000 n 
+0000008765 00000 n 
+0000010847 00000 n 
+0000010995 00000 n 
+0000014041 00000 n 
+0000014189 00000 n 
+0000018339 00000 n 
+0000018487 00000 n 
+0000020428 00000 n 
+0000020576 00000 n 
+0000023941 00000 n 
+0000024089 00000 n 
+0000026725 00000 n 
+0000026873 00000 n 
 trailer
-<< /Size 22 /Root 21 0 R >>
+<< /Size 24 /Root 23 0 R >>
 startxref
-23149
+26923
 %%EOF

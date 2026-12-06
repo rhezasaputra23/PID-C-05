@@ -11,9 +11,9 @@
 
 Pada proyek PID-C-05 ini saya berfokus pada pemodelan rute bus kota Malang Raya, aturan bisnis tantangan *signature* Varian A, perhitungan KPI *windowed*, dan antarmuka visualisasi dashboard:
 
-1. **Master Data Rute, Halte & Jadwal (`database/mysql-init.sql`):**
+1. **Master Data Rute, Halte & Jadwal (`src/database/mysql-init.sql`):**
    - Menyusun skema dan *seed* MySQL untuk 2 koridor (`MLG-01` Hamid Rusdi–Batu dan `MLG-02` Talangagung–Madyopuro), 11 halte representatif, 26 urutan kunjungan pulang-pergi (`route_stops`), dan 20 jadwal armada (`bus_schedules`) menggunakan geometri jalan OpenStreetMap/OSRM.
-2. **Deteksi Signature Varian A (`src/bus_pipeline/signature.py`, `database/signature.sql`):**
+2. **Deteksi Signature Varian A (`src/bus_pipeline/signature.py`, `src/database/signature.sql`):**
    - Mengimplementasikan perhitungan jarak Haversine untuk *geofence* halte 50 m (`arrival` dan `departure`), deteksi keterlambatan `late_arrival` (> 5 menit dari jadwal trip), deteksi `missed_stop` (> 10 menit melewati jadwal tanpa kedatangan), serta deteksi `route_deviation` (> 200 m dari segmen koridor selama minimal 2 pembacaan GPS valid berturut-turut beserta resolusinya).
 3. **KPI Streaming Window 1 & 15 Menit (`src/bus_pipeline/kpi.py`):**
    - Menghitung kecepatan rata-rata serta jumlah bus bergerak (`> 1` km/jam) dan berhenti (`<= 1` km/jam) pada jendela waktu 1 menit dan 15 menit.

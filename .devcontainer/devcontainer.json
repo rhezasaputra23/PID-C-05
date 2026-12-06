@@ -6,7 +6,7 @@
       "moby": false
     }
   },
-  "postCreateCommand": "pip install --no-cache-dir -r requirements.txt",
+  "postCreateCommand": "pip install --no-cache-dir -r src/requirements.txt",
   "forwardPorts": [5000, 8080, 5432, 9092, 1883],
   "remoteEnv": {
     "PYTHONPATH": "${containerWorkspaceFolder}/src"

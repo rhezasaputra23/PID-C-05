@@ -4,7 +4,7 @@ services:
     ports:
       - "${MQTT_HOST_PORT:-1883}:1883"
     volumes:
-      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./src/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
     restart: unless-stopped
 
   kafka:
@@ -87,7 +87,7 @@ services:
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:-change-me}
     volumes:
       - mysql-routes-v2:/var/lib/mysql
-      - ./database/mysql-init.sql:/docker-entrypoint-initdb.d/001-master-data.sql:ro
+      - ./src/database/mysql-init.sql:/docker-entrypoint-initdb.d/001-master-data.sql:ro
     healthcheck:
       test:
         - CMD-SHELL
@@ -107,7 +107,7 @@ services:
       - "${POSTGRES_HOST_PORT:-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
-      - ./database/init.sql:/docker-entrypoint-initdb.d/001-init.sql:ro
+      - ./src/database/init.sql:/docker-entrypoint-initdb.d/001-init.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -119,7 +119,7 @@ services:
     image: pid-c-05-app:local
     build:
       context: .
-      dockerfile: Dockerfile
+      dockerfile: src/Dockerfile
     command: ["python", "-m", "bus_pipeline.bridge"]
     environment:
       MQTT_HOST: mqtt
@@ -138,7 +138,7 @@ services:
     image: pid-c-05-app:local
     build:
       context: .
-      dockerfile: Dockerfile
+      dockerfile: src/Dockerfile
     command: ["python", "-m", "bus_pipeline.simulator"]
     environment:
       MQTT_HOST: mqtt
@@ -166,7 +166,7 @@ services:
   spark-streaming:
     build:
       context: .
-      dockerfile: docker/spark/Dockerfile
+      dockerfile: src/docker/spark/Dockerfile
     command:
       - /opt/spark/bin/spark-submit
       - --master
@@ -218,7 +218,7 @@ services:
     image: pid-c-05-app:local
     build:
       context: .
-      dockerfile: Dockerfile
+      dockerfile: src/Dockerfile
     command: ["python", "-m", "bus_pipeline.dashboard"]
     environment:
       POSTGRES_HOST: postgres
@@ -244,7 +244,7 @@ services:
   airflow:
     build:
       context: .
-      dockerfile: docker/airflow/Dockerfile
+      dockerfile: src/docker/airflow/Dockerfile
     environment:
       AIRFLOW__CORE__EXECUTOR: SequentialExecutor
       AIRFLOW__CORE__LOAD_EXAMPLES: "false"

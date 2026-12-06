@@ -15,9 +15,9 @@ Pada proyek PID-C-05 ini saya bertanggung jawab pada pengelolaan kualitas data, 
    - Merancang validator deterministik dengan *disposition* eksplisit untuk 4 kategori data kotor: `quarantined_missing_coordinates` (koordinat `null`/`0,0`/di luar batas), `excluded_gps_jump` (kecepatan implisit > 60 km/jam), `deduplicated_drop` (`message_id` ganda), dan `retained_raw_only_late` (pesan terlambat/tidak berurutan).
 2. **Generator Backfill Historis 7 Hari (`src/bus_pipeline/backfill.py`):**
    - Membangun generator 7 hari (`1` pesan/menit/bus = `201.600` pesan) dengan model gerak kontinu berbasis pencocokan titik vertex halte (*dynamic programming*) dan waktu berhenti (*dwell*) 90 detik, serta penyimpanan idempoten ke MongoDB memakai `_id` deterministik agar pesan duplikat tetap terekam mentah untuk diuji oleh ETL.
-3. **Star Schema PostgreSQL (`database/warehouse.sql`, `src/bus_pipeline/warehouse.py`):**
+3. **Star Schema PostgreSQL (`src/database/warehouse.sql`, `src/bus_pipeline/warehouse.py`):**
    - Merancang 1 tabel fakta (`fact_stop_event`) dan 4 tabel dimensi (`dim_route`, `dim_bus`, `dim_stop`, `dim_time` jam WIB) beserta tabel audit `etl_batch_runs` dan `batch_data_quality_reports`, menggunakan strategi *upsert* idempoten `ON CONFLICT (event_natural_key) DO UPDATE`.
-4. **ETL Pandas & Orkestrasi Airflow (`src/bus_pipeline/etl.py`, `dags/bus_warehouse_etl.py`, `docker/airflow/`):**
+4. **ETL Pandas & Orkestrasi Airflow (`src/bus_pipeline/etl.py`, `src/dags/bus_warehouse_etl.py`, `src/docker/airflow/`):**
    - Mengimplementasikan ekstraksi berpartisi per `bus_id` dari MongoDB ke Pandas, validasi kualitas data batch (`99,96%` tertangkap dari `7.984` injeksi), penurunan fakta kunjungan halte (`8.391` baris), serta penjadwalan DAG Airflow `@daily` dengan `retries=2` dan verifikasi idempotensi otomatis.
 
 ---

@@ -10,7 +10,7 @@
 |---|---|---|
 | Maulana Rheza Saputra | *Ingestion & Streaming* | Simulator 20 bus & injeksi data kotor (`simulator.py`), Mosquitto MQTT, Bridge MQTT→Kafka (`bridge.py`), Apache Kafka, Spark Structured Streaming (`streaming.py`) |
 | Surya Ananta | *Domain Route, KPI & Dashboard* | Master data rute/halte/jadwal OSM/OSRM (`mysql-init.sql`), deteksi signature geofence & deviasi (`signature.py`), KPI window 1 & 15 menit (`kpi.py`), Dashboard Flask + Leaflet (`dashboard.py`, `index.html`) |
-| Jhons Janner Samuel S | *Storage, Orchestration & Warehouse* | Backfill 7 hari (`backfill.py`), validasi kualitas data (`data_quality.py`), ETL Pandas (`etl.py`), Star Schema PostgreSQL (`warehouse.sql`, `warehouse.py`), Orkestrasi Airflow DAG (`dags/bus_warehouse_etl.py`) |
+| Jhons Janner Samuel S | *Storage, Orchestration & Warehouse* | Backfill 7 hari (`backfill.py`), validasi kualitas data (`data_quality.py`), ETL Pandas (`etl.py`), Star Schema PostgreSQL (`src/database/warehouse.sql`, `warehouse.py`), Orkestrasi Airflow DAG (`src/dags/bus_warehouse_etl.py`) |
 
 ---
 
@@ -116,7 +116,7 @@ Setiap unit bus mengirimkan satu dokumen JSON gabungan (GPS tracker + penghitung
 
 ## 3. Desain Star Schema Data Warehouse
 
-Data warehouse dibangun di PostgreSQL (`database/warehouse.sql` dan `src/bus_pipeline/warehouse.py`) dengan **1 tabel fakta** dan **4 tabel dimensi** (ditambah 2 tabel audit ETL & kualitas data batch):
+Data warehouse dibangun di PostgreSQL (`src/database/warehouse.sql` dan `src/bus_pipeline/warehouse.py`) dengan **1 tabel fakta** dan **4 tabel dimensi** (ditambah 2 tabel audit ETL & kualitas data batch):
 
 ```mermaid
 erDiagram
@@ -263,17 +263,56 @@ Berdasarkan hasil query star schema PostgreSQL atas periode backfill 7 hari (`20
 
 ## 7. Reprodusibilitas & Verifikasi Pengujian
 
+### Struktur Direktori Proyek
+
+Seluruh kode sumber, konfigurasi, skrip startup, dokumentasi rujukan, dan suite pengujian dipusatkan di bawah `src/`, sehingga direktori root `PID-C-05/` tetap ringkas mengikuti format pengumpulan tugas:
+
+```text
+PID-C-05/
+├── docker-compose.yml       # Orkestrasi 10 layanan core stack
+├── README.md                # Panduan menjalankan sistem & troubleshooting
+├── laporan.md               # Laporan teknis proyek akhir
+├── slides.pdf               # Slide presentasi proyek
+├── video-demo.(mp4|link)    # Rekaman/tautan video demo (≤ 5 menit)
+├── refleksi/                # Berkas refleksi individu per anggota (NIM_Nama.md)
+└── src/
+    ├── bus_pipeline/        # Simulator, bridge, Spark Streaming, ETL, warehouse, dashboard
+    ├── dags/                # Airflow DAG (bus_warehouse_etl.py)
+    ├── database/            # Skema & seed SQL MySQL dan PostgreSQL
+    ├── docker/              # Custom Dockerfile Airflow & Spark
+    ├── docs/                # ADR, panduan demo, status implementasi, SPEC/RUBRIK/TOPIK-4
+    ├── mosquitto/           # Konfigurasi broker MQTT
+    ├── scripts/             # Skrip bantu startup (start.sh, start.ps1)
+    ├── tests/               # 34 unit test & 3 acceptance Compose test
+    ├── .env.example         # Contoh konfigurasi variabel lingkungan
+    ├── Dockerfile           # Base image layanan Python (bus_pipeline)
+    └── requirements.txt     # Daftar library Python
+```
+
 ### Menjalankan Sistem dari Nol
+
+**Prasyarat lingkungan:**
+- Docker Desktop / Docker Engine + Docker Compose aktif dengan alokasi **RAM minimal 6 GB** (pada Windows WSL2, disarankan `memory=6GB` dan `swap=4GB` pada `%USERPROFILE%\.wslconfig` diikuti `wsl --shutdown`).
+- Koneksi internet aktif saat run pertama (untuk *pull base image* dan unduhan *package* Kafka oleh Spark).
+- Port host bebas: `5000` (Dashboard), `8080` (Airflow), `5432` (PostgreSQL), `1883` (MQTT), `9092` (Kafka), atau dapat diubah melalui variabel di `.env` (`DASHBOARD_PORT`, `AIRFLOW_PORT`, dll.).
+
 ```bash
 # Opsional: salin konfigurasi contoh (nilai default sudah tersedia di docker-compose.yml)
-cp .env.example .env
+cp src/.env.example .env
 
 # Jalankan seluruh 10 layanan core stack
-docker compose up --build
+docker compose up --build -d
+
+# Alternatif skrip bantu otomatis (cek Docker, buat .env, cek bentrok port, lalu up --build)
+./src/scripts/start.sh        # Linux / macOS / WSL / Dev Container
+.\src\scripts\start.ps1       # Windows PowerShell
 ```
-- **Dashboard Real-time & Historis:** `http://127.0.0.1:5000`
-- **Airflow Web UI:** `http://127.0.0.1:8080` (`admin` / `admin`)
-- **Menghentikan layanan (tanpa menghapus data):** `docker compose down`
+- **Dashboard Real-time & Historis:** `http://127.0.0.1:5000` (disarankan memakai `127.0.0.1`, bukan `localhost`; data live 20 bus muncul ±1 menit setelah Spark aktif).
+- **Airflow Web UI:** `http://127.0.0.1:8080` (`admin` / `admin`). Pada run pertama, DAG `pid_c05_bus_warehouse_etl` otomatis menjalankan backfill 7 hari (`201.600` pesan) dan ETL Pandas selama ±4–5 menit; selama proses tersebut UI Airflow wajar terasa lambat dan akan responsif kembali setelah status DAG `success`.
+- **Pengguna Dev Container:** Buka langsung folder `PID-C-05` agar `.devcontainer/devcontainer.json` otomatis mem-forward port `5000` dan `8080`.
+- **Mode hemat RAM (laptop 8 GB):** Bila container restart karena kehabisan RAM (*OOM*) saat backfill awal, jalankan `docker compose stop spark-streaming` sementara sampai DAG Airflow selesai (`docker compose logs --tail 10 airflow` menunjukkan `state=success`), lalu jalankan kembali `docker compose start spark-streaming`.
+- **Portabilitas lintas OS:** File `.gitattributes` dan `src/docker/airflow/Dockerfile` memastikan `entrypoint.sh` selalu memakai *line ending* `LF`, `src/database/mysql-init.sql` memakai `SET NAMES utf8mb4;` untuk mencegah kerusakan karakter UTF-8, serta `bridge`, `simulator`, dan `dashboard` berbagi satu image `pid-c-05-app:local`.
+- **Menghentikan layanan (tanpa menghapus data):** `docker compose down` (gunakan `docker compose down -v` untuk reset total).
 
 ### Ringkasan Pengujian Otomatis
 1. **Unit Tests (34 tes — lulus 100%):** menguji pergerakan simulator, injeksi & deteksi 4 jenis data kotor, geofencing 50 m, late arrival, missed stop, route deviation, KPI window 1/15 menit, realisme backfill 7 hari (0 `gps_jump` palsu), star schema & perhitungan on-time rate, transformasi Pandas ETL, struktur/skip/retry DAG Airflow, serta endpoint dashboard historis.
@@ -288,6 +327,6 @@ Sesuai kebijakan akademik mata kuliah Pengolahan dan Integrasi Data, kelompok PI
 - **Alat yang digunakan:** GitHub Copilot dan Google Antigravity (asisten pengodean AI di lingkungan VS Code Dev Container).
 - **Bagian yang dibantu AI:**
   1. Penyusunan *boilerplate* konfigurasi Docker Compose, *healthcheck* antar-layanan, dan penyesuaian lingkungan Dev Container.
-  2. Implementasi & penyempurnaan generator backfill 7 hari (`backfill.py`), DDL/upsert star schema PostgreSQL (`warehouse.sql`, `warehouse.py`), pipeline batch ETL Pandas per partisi bus (`etl.py`), serta orkestrasi DAG Airflow (`dags/bus_warehouse_etl.py`).
-  3. Penulisan suite pengujian otomatis (`tests/test_*.py`) serta penyusunan struktur dokumentasi teknis dan perangkuman tabel metrik pada `laporan.md` dan materi presentasi.
+  2. Implementasi & penyempurnaan generator backfill 7 hari (`backfill.py`), DDL/upsert star schema PostgreSQL (`src/database/warehouse.sql`, `warehouse.py`), pipeline batch ETL Pandas per partisi bus (`etl.py`), serta orkestrasi DAG Airflow (`src/dags/bus_warehouse_etl.py`).
+  3. Penulisan suite pengujian otomatis (`src/tests/test_*.py`) serta penyusunan struktur dokumentasi teknis dan perangkuman tabel metrik pada `laporan.md` dan materi presentasi.
 - **Verifikasi oleh anggota kelompok:** Seluruh desain arsitektur, pemilihan 2 koridor Malang Raya, aturan bisnis *signature* Varian A, skenario pengujian Docker Compose, serta validasi kebenaran angka dari database telah diperiksa, dijalankan ulang, dan dipahami oleh masing-masing anggota sesuai pembagian komponen tanggung jawab untuk dipertanggungjawabkan pada sesi demo dan tanya jawab.

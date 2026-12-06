@@ -502,10 +502,12 @@ def _day_time(day: date, seconds_after_midnight: int) -> datetime:
 
 
 def read_signature_schema() -> str:
-    schema_path = (
-        Path(__file__).resolve().parents[2] / "database" / "signature.sql"
-    )
-    return schema_path.read_text(encoding="utf-8")
+    resolved = Path(__file__).resolve()
+    for parent in (resolved.parents[1], resolved.parents[2]):
+        candidate = parent / "database" / "signature.sql"
+        if candidate.exists():
+            return candidate.read_text(encoding="utf-8")
+    raise FileNotFoundError("Could not locate database/signature.sql")
 
 
 def ensure_signature_schema(connection: Any) -> None:

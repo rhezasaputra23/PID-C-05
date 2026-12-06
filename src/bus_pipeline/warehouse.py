@@ -79,10 +79,12 @@ class FactStopEventRecord:
 
 
 def read_warehouse_schema() -> str:
-    schema_path = (
-        Path(__file__).resolve().parents[2] / "database" / "warehouse.sql"
-    )
-    return schema_path.read_text(encoding="utf-8")
+    resolved = Path(__file__).resolve()
+    for parent in (resolved.parents[1], resolved.parents[2]):
+        candidate = parent / "database" / "warehouse.sql"
+        if candidate.exists():
+            return candidate.read_text(encoding="utf-8")
+    raise FileNotFoundError("Could not locate database/warehouse.sql")
 
 
 def ensure_warehouse_schema(connection: Any) -> None:

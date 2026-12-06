@@ -6,14 +6,51 @@ Proyek kelompok penutup mata kuliah PID. Selama 10 minggu Anda telah mempelajari
 
 ## Menjalankan demo lokal PID-C-05
 
-Jalankan dari root repository dengan Docker Desktop aktif:
+### Prasyarat lingkungan
 
-```powershell
-docker compose up --build
+- **Docker Desktop / Docker Engine + Docker Compose** aktif dengan alokasi **RAM minimal 6 GB** (pada Windows WSL2, disarankan mengatur `memory=6GB` dan `swap=4GB` pada `%USERPROFILE%\.wslconfig`, lalu jalankan `wsl --shutdown` dan buka ulang Docker Desktop).
+- **Koneksi internet** aktif saat pertama kali menjalankan (untuk mengunduh *base image* serta *package* Kafka pada Spark).
+- **Port host bebas:** `5000` (Dashboard), `8080` (Airflow UI), `5432` (PostgreSQL), `1883` (MQTT), dan `9092` (Kafka). Jika ada port yang dipakai aplikasi/container lain, hentikan container tersebut atau ubah port melalui `.env` (`DASHBOARD_PORT`, `AIRFLOW_PORT`, `POSTGRES_HOST_PORT`, `MQTT_HOST_PORT`, `KAFKA_HOST_PORT`).
+
+### Langkah menjalankan
+
+Jalankan dari root repository `PID-C-05`:
+
+```bash
+docker compose up --build -d
 ```
 
-Buka <http://127.0.0.1:5000> untuk melihat demo armada. Hentikan layanan dengan
-`docker compose down`.
+Atau gunakan skrip bantu otomatis (mengecek Docker aktif, menyalin `.env` bila belum ada, mendeteksi bentrok port dengan container lain, lalu menjalankan Compose):
+
+- **Linux / macOS / WSL / Dev Container:** `./src/scripts/start.sh`
+- **Windows (PowerShell):** `.\src\scripts\start.ps1`
+
+Setelah menyala:
+
+- **Dashboard Live & Historis:** <http://127.0.0.1:5000> (data 20 bus live tampil dalam ±1 menit setelah Spark selesai inisialisasi).
+- **Airflow UI:** <http://127.0.0.1:8080> (login dari `AIRFLOW_ADMIN_USER` / `AIRFLOW_ADMIN_PASSWORD`, default `admin` / `admin`).
+- **Menghentikan layanan (tanpa menghapus data):** `docker compose down` (tambahkan `-v` hanya jika ingin mereset seluruh database dari awal).
+- **Cek status & log:** `docker compose ps` dan `docker compose logs --tail 30 airflow`.
+
+> **Catatan startup awal:** Pada eksekusi pertama, DAG Airflow `pid_c05_bus_warehouse_etl` otomatis berjalan untuk melakukan backfill 7 hari (`201.600` pesan), ETL Pandas, dan pemuatan star schema selama **±4–5 menit**. Selama proses ini berlangsung, Airflow UI wajar terasa lambat karena 1 worker Gunicorn berbagi container dengan task batch; setelah status DAG menjadi `success`, tampilan UI dan data historis 7 hari di dashboard akan normal.
+
+### Catatan operasional & troubleshooting
+
+- **Gunakan `127.0.0.1` (bukan `localhost`):** Port dashboard dan Airflow di-bind ke IPv4 `127.0.0.1`. Pada sebagian sistem Windows, `localhost` dapat beralih ke IPv6 (`::1`) dan memicu *connection reset*.
+- **Pengguna Dev Container:** Buka langsung folder `PID-C-05` agar `.devcontainer/devcontainer.json` otomatis mem-forward port `5000` dan `8080`. Jika membuka dari folder induk, tambahkan port `5000` dan `8080` secara manual di tab **Ports** IDE.
+- **Laptop dengan RAM terbatas (8 GB total) / container restart karena OOM (`ERR_CONNECTION_RESET` di Airflow):** Hentikan `spark-streaming` sementara agar Airflow memiliki cukup RAM untuk menyelesaikan backfill 7 hari dan ETL, lalu nyalakan kembali setelah DAG `success`:
+  ```bash
+  docker compose stop spark-streaming
+  # tunggu ±4–5 menit hingga 'docker compose logs --tail 10 airflow' menampilkan DagRun Finished state=success
+  docker compose start spark-streaming
+  ```
+- **Error BuildKit `parent snapshot ... does not exist`:** Bersihkan cache build yang korup lalu build ulang:
+  ```bash
+  docker builder prune -af
+  docker compose build --no-cache
+  docker compose up -d
+  ```
+- **Salin konfigurasi opsional:** `cp src/.env.example .env` (seluruh layanan juga memiliki nilai default yang siap jalan tanpa `.env`).
 
 Demo mengirim satu pesan per detik untuk 20 bus sintetis pada dua koridor
 Trans Jatim Malang Raya: Koridor I (Hamid Rusdi–Batu) dan Koridor II
@@ -48,34 +85,30 @@ demo, bukan jumlah armada operator. Waktu tempuh antar-waypoint merupakan
 estimasi proporsional dari rute dan waktu tempuh rujukan. Data OpenStreetMap ©
 [kontributor OpenStreetMap](https://www.openstreetmap.org/copyright), ODbL.
 
-Seed baru memakai volume MySQL `mysql-routes-v2`; volume sebelumnya tidak
+Seed baru memakai volume MySQL `mysql-routes-v2` (dengan `SET NAMES utf8mb4;`
+agar karakter UTF-8 nama rute tersimpan bersih); volume sebelumnya tidak
 dihapus. Schema signature PostgreSQL dibuat secara idempoten oleh layanan
 streaming dan dashboard agar tetap tersedia pada volume PostgreSQL yang telah
 dibuat sebelumnya. Backfill tujuh hari (`201.600` pesan), ETL Pandas, star schema
 PostgreSQL, dan DAG Airflow (`pid_c05_bus_warehouse_etl`) berjalan otomatis saat
-`docker compose up --build`:
-
-- **Dashboard Live & Historis:** <http://127.0.0.1:5000>
-- **Airflow UI:** <http://127.0.0.1:8080> (kredensial dari `AIRFLOW_ADMIN_USER` /
-  `AIRFLOW_ADMIN_PASSWORD`, default `admin` / `admin`)
-- **Salin konfigurasi opsional:** `cp .env.example .env` (seluruh layanan juga
-  mempunyai nilai default yang siap jalan tanpa perubahan manual)
+`docker compose up --build`.
 
 Jika sebelumnya volume MongoDB lokal sudah terisi versi backfill lama, jalankan
 `FORCE_BACKFILL=true docker compose up --build` satu kali untuk memperbarui data
 historis secara idempoten. Laporan teknis lengkap tersedia di [laporan.md](laporan.md),
-dan status detail ada di [docs/implementation-status.md](docs/implementation-status.md).
+panduan demo di [src/docs/demo-video-guide.md](src/docs/demo-video-guide.md), dan status
+detail di [src/docs/implementation-status.md](src/docs/implementation-status.md).
 
 Uji seluruh tes unit tanpa Docker:
 
 ```bash
-python -m unittest tests/test_simulator.py tests/test_signature.py tests/test_dirty_data.py tests/test_kpi_and_missed_stop.py tests/test_backfill.py tests/test_warehouse.py tests/test_etl.py tests/test_airflow_dag.py tests/test_dashboard.py -v
+python -m unittest src/tests/test_simulator.py src/tests/test_signature.py src/tests/test_dirty_data.py src/tests/test_kpi_and_missed_stop.py src/tests/test_backfill.py src/tests/test_warehouse.py src/tests/test_etl.py src/tests/test_airflow_dag.py src/tests/test_dashboard.py -v
 ```
 
 Uji penerimaan Compose end-to-end (memerlukan Docker aktif dan port `5000` bebas):
 
 ```bash
-python -m unittest discover -s tests -p "test_live_pipeline.py" -v
+python -m unittest discover -s src/tests -p "test_live_pipeline.py" -v
 ```
 
 ## Ketentuan Umum
@@ -93,7 +126,7 @@ python -m unittest discover -s tests -p "test_live_pipeline.py" -v
 | 1   | [Smart Building Energy](TOPIK-1.md)                    | Gedung perkantoran    | Rumah sakit           |
 | 2   | [Industrial Predictive Maintenance](TOPIK-2.md)        | Lini produksi CNC     | Stasiun pompa air     |
 | 3   | [Smart Greenhouse / Precision Agriculture](TOPIK-3.md) | Greenhouse hidroponik | Irigasi lahan terbuka |
-| 4   | [Fleet Telematics](TOPIK-4.md)                         | Bus kota              | Truk logistik         |
+| 4   | [Fleet Telematics](src/docs/TOPIK-4.md)                | Bus kota              | Truk logistik         |
 | 5   | [Data Center / Network Telemetry](TOPIK-5.md)          | Rak server            | Jaringan kampus       |
 
 ## Pemetaan Kelompok
@@ -175,19 +208,30 @@ Untuk kelompok 3 orang, dua peran boleh digabung. Peran bersifat saran, tetapi *
 ## Berkas yang Dikumpulkan
 
 ```text
-PID-C-XX/
-├── docker-compose.yml       # sistem berjalan dengan `docker compose up`
-├── README.md                # langkah menjalankan dari nol
-├── laporan.md               # arsitektur, skema, temuan data quality, analisis
-├── slides.pdf
-├── video-demo.(mp4|link)    # maksimal 5 menit, cadangan bila demo langsung gagal
-├── refleksi/                # satu berkas per anggota: NIM_Nama.md
-└── src/ ...                 # simulator, bridge, spark, dags, dashboard, sql
+PID-C-05/
+├── docker-compose.yml       # Orkestrasi seluruh layanan (jalan dengan `docker compose up -d --build`)
+├── README.md                # Dokumentasi langkah menjalankan & panduan pengujian
+├── laporan.md               # Arsitektur, skema, temuan data quality, analisis, & pernyataan AI
+├── slides.pdf               # Slide presentasi proyek
+├── video-demo.(mp4|link)    # Tautan/rekaman video demo sistem (maksimal 5 menit)
+├── refleksi/                # Berkas refleksi individu per anggota: NIM_Nama.md
+└── src/                     # Seluruh kode sumber pipeline, konfigurasi, skrip, & pengujian
+    ├── bus_pipeline/        # Simulator, bridge MQTT-Kafka, Spark Streaming, ETL, warehouse, & Flask dashboard
+    ├── dags/                # Airflow DAG (`bus_warehouse_etl.py`)
+    ├── database/            # Skrip DDL & seed awal MySQL serta PostgreSQL (star schema)
+    ├── docker/              # Custom Dockerfile Airflow & Spark
+    ├── docs/                # ADR, panduan demo, status implementasi, & berkas rujukan topik/rubrik
+    ├── mosquitto/           # Konfigurasi broker MQTT Mosquitto
+    ├── scripts/             # Skrip bantu startup (`start.sh`, `start.ps1`)
+    ├── tests/               # 34 unit test & 3 acceptance Compose test
+    ├── .env.example         # Contoh konfigurasi kredensial & variabel lingkungan
+    ├── Dockerfile           # Base image layanan Python (`bus_pipeline`)
+    └── requirements.txt     # Daftar library Python
 ```
 
 `laporan.md` minimal memuat: diagram arsitektur, skema pesan, star schema, ringkasan data quality (disisipkan vs. tertangkap), hasil tantangan signature, tiga temuan berbasis data, dan pernyataan penggunaan AI.
 
-Jangan mengumpulkan volume database, virtual environment, atau kata sandi pribadi. Gunakan `.env.example` untuk kredensial.
+Jangan mengumpulkan volume database, virtual environment, atau kata sandi pribadi. Gunakan `src/.env.example` untuk kredensial.
 
 ## Kebijakan AI Generatif
 
@@ -195,4 +239,4 @@ AI generatif **boleh digunakan dengan pengungkapan**. Cantumkan di `laporan.md` 
 
 ## Penilaian
 
-Lihat [RUBRIK.md](RUBRIK.md).
+Lihat [src/docs/RUBRIK.md](src/docs/RUBRIK.md).
