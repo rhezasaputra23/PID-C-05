@@ -35,6 +35,6 @@ Pada proyek PID-C-05 ini saya bertanggung jawab pada pengelolaan kualitas data, 
 
 ## 3. Pembelajaran Utama
 
-   -Saya belajar bahwa dalam membuat data warehouse, pemilihan natural key sangat penting agar data tidak tersimpan berulang ketika proses ETL dijalankan kembali. Hal ini juga membantu menjaga konsistensi data ketika Airflow melakukan retry atau menjalankan proses pemuatan ulang.
+   - Saya belajar bahwa dalam membuat data warehouse, pemilihan natural key sangat penting agar data tidak tersimpan berulang ketika proses ETL dijalankan kembali. Hal ini juga membantu menjaga konsistensi data ketika Airflow melakukan retry atau menjalankan proses pemuatan ulang.
+   - Saya juga memahami bahwa validasi data GPS tidak cukup hanya dengan memeriksa nilai koordinat. Perlu diperhatikan juga kecepatan kendaraan, jarak antarposisi, waktu pengambilan data, dan urutan pesan yang diterima agar data yang sebenarnya valid tidak salah dianggap sebagai data bermasalah.
 
-   -Saya juga memahami bahwa validasi data GPS tidak cukup hanya dengan memeriksa nilai koordinat. Perlu diperhatikan juga kecepatan kendaraan, jarak antarposisi, waktu pengambilan data, dan urutan pesan yang diterima agar data yang sebenarnya valid tidak salah dianggap sebagai data bermasalah.
